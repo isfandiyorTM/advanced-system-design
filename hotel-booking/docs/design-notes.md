@@ -191,3 +191,12 @@ is still checked by BookingService — P09 moves it into the database.
 - Restart check: Maya's R102 is still there after stopping and starting the app — the app keeps no
   state between requests; PostgreSQL does. `--demo` prints the same nine lines; `--race` still
   double-books (P09).
+
+# P08 design notes
+
+## Measuring (Step 1)
+
+`GET /stats` shows four counters (searches, databaseQueries, cacheHits, cacheMisses). The
+`CountingReservationStore` wraps the real store and adds 1 for every call — the decorator idea from
+P04, so BookingService does not change. Each search asks the store once per room, so 1,000 searches
+= 2,000 database queries with our 2 rooms (it would be 40,000 with the 40 rooms of `capacity.md`).
