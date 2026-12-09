@@ -5,12 +5,20 @@ each practice after that improves it.
 
 ## Run it
 
-Needs Python 3.10 or newer. No packages.
+Needs Python 3.10 or newer. The app itself needs no packages; the architecture check
+(since P06) needs import-linter, installed once in a virtual environment:
+
+```powershell
+python -m venv .venv
+.venv\Scriptsctivate                 # macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+```
 
 ```powershell
 python main.py                   # the normal demo (9 lines)
 python main.py --race            # two guests book the same room at the same moment
-python -m unittest -v            # the tests
+python -m unittest -v            # the 8 tests
+lint-imports                     # the 3 module-border checks
 ```
 
 ## Files

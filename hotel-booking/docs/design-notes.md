@@ -109,3 +109,14 @@ contract and `internal.py` holds the internal classes.
 Note: the `notifications/` folder is created in Step 3, in the same move that deletes the old
 `hotel_booking/notifications.py` — a folder and a file with the same name cannot live side by
 side (Python would import the folder and silently ignore the file).
+
+## Architecture rules
+
+Checked by import-linter (`pyproject.toml`, run `lint-imports`):
+
+1. Reservations uses only the public contracts of other modules — e.g. it may use
+   `NotificationSender`, never `EmailNotificationSender`.
+2. Rooms does not depend on any other module — it knows nothing about reservations, money or messages.
+3. Payments and Notifications do not depend on Reservations — arrows point one way, so no dependency circle.
+
+Result: 8 tests OK, then `Contracts: 3 kept, 0 broken.`
