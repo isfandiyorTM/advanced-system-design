@@ -22,3 +22,49 @@
 | Confirmation message | The email or SMS telling the guest the booking is confirmed | `NotificationSender.send_confirmation(reservation)` |
 | Sent | The message reached the email/SMS provider | not in code yet |
 | Failed | The message could not be sent; the booking stays (rule R6) | only as `BookingResult.notification_failed` |
+
+## Rooms
+
+Job: knows which rooms the hotel sells.
+
+| Word | Meaning here |
+|---|---|
+| Room | One room the hotel sells: R7, R8 |
+| Room type | Standard or Deluxe |
+| Nightly price | What one night costs; depends on the room type |
+| Out of service | The room is not on sale for a while |
+
+## Reservations
+
+Job: decides whether a guest gets a room for some nights, and keeps every reservation.
+
+| Word | Meaning here |
+|---|---|
+| Stay | Check-in to check-out, half-open: 12–14 Nov = the nights of the 12th and 13th |
+| Reservation | Guest + room number + stay + status, with an id such as R101 |
+| Confirmed | The room is promised to this guest for these nights |
+| Cancelled | The promise is withdrawn; the nights are free again |
+| Guest | The person who stays, with name and email |
+| Book | Ask for a room for a stay; get Accepted + id, Unavailable or InvalidDates |
+| Cancel | Withdraw a reservation; it stays as history |
+| Free rooms | Rooms with no Confirmed reservation sharing a night with the stay |
+
+## Payments
+
+Job: takes deposits and records whether they were paid.
+
+| Word | Meaning here |
+|---|---|
+| Deposit | 30% of the stay's price, taken when the guest books |
+| Paid | The deposit was taken |
+| Declined | The payment was refused; no money taken |
+
+## Notifications
+
+Job: tells guests what happened, by email or SMS.
+
+| Word | Meaning here |
+|---|---|
+| Confirmation message | The email or SMS that tells the guest the booking is confirmed |
+| Sent | The message was handed to the email/SMS provider |
+| Failed | The message could not be sent |
