@@ -37,3 +37,66 @@ class Guest:
 class Room:
     number: str
     type: str
+
+
+class ReservationStatus(Enum):
+    CONFIRMED = "Confirmed"
+    CANCELLED = "Cancelled"
+
+
+class Reservation:
+    def __init__(self, reservation_id: str, guest: Guest, room: Room, stay: DateRange) -> None:
+        self.id = reservation_id
+        self.guest = guest
+        self.room = room
+        self.stay = stay
+        self.status = ReservationStatus.CONFIRMED
+
+    # A reservation blocks a request when it is still Confirmed for the same room and shares a night.
+    def blocks(self, room: Room, stay: DateRange) -> bool:
+        return self.status == ReservationStatus.CONFIRMED and self.room == room and self.stay.overlaps(stay)
+
+    def cancel(self) -> bool:
+        if self.status == ReservationStatus.CANCELLED:
+            return False
+        self.status = ReservationStatus.CANCELLED
+        return True
+
+
+# Keeps reservations in a list. A later practice replaces it with a database.
+class ReservationStore:
+    def __init__(self) -> None:
+        self._rows: list[Reservation] = []
+
+    def count(self) -> int:
+        return len(self._rows)
+
+    def has_overlap(self, room: Room, stay: DateRange) -> bool:
+        return any(row.blocks(room, stay) for row in self._rows)
+
+    def save(self, reservation: Reservation) -> None:
+        self._rows.append(reservation)
+
+    def find(self, reservation_id: str) -> Reservation | None:
+        return next((row for row in self._rows if row.id == reservation_id), None)
+
+    def count_confirmed(self, room: Room, stay: DateRange) -> int:
+        return sum(1 for row in self._rows if row.blocks(room, stay))
+
+
+# Simulated: sends nothing and needs no network. P04 moves this dependency behind an interface.
+class EmailSender:
+    def __init__(self) -> None:
+        self.sent = 0
+
+    def send_confirmation(self, reservation: Reservation) -> None:
+        self.sent += 1
+
+
+@dataclass(frozen=True)
+class BookingResult:
+    outcome: str
+    reservation_id: str | None = None
+
+    def __str__(self) -> str:
+        return self.outcome if self.reservation_id is None else f"{self.outcome} {self.reservation_id}"
