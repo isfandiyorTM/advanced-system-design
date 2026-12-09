@@ -19,5 +19,6 @@ I work alone and use **Python** for all code.
 |---|---|---|
 | P01 | Course introduction and the ticket-booking project | `Practice/P01.md` |
 | P02 | OS introduction, kernels and process lifecycle | `Practice/P02.md`, `Practice/P02-lab/` |
+| P03 | Hotel booking app: requirements, UML, first code, the race | `Practice/P03.md`, `hotel-booking/` |
 
 (The table grows as each practice is finished.)
