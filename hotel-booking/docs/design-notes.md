@@ -53,3 +53,15 @@ Both requests ran `has_overlap()` while the store was still empty, so both got `
 then each one called `save()` trusting its old answer — R7 got two Confirmed bookings and R3 broke.
 The problem sits in the gap between `self.store.has_overlap(room, stay)` (the check) and
 `self.store.save(reservation)` (the act) in `reserve()`: a race condition, "check, then act".
+
+# P04 design notes
+
+## Refactoring
+
+Refactoring changes how the code is organised (names, files, which class depends on which)
+while keeping exactly what the app does for the guest.
+
+Must stay the same:
+- the tests from Step 2 — all 6 still pass after every move;
+- the demo output — the same nine lines as in P03;
+- the race demo — still "Double booking!" (refactoring does not fix bugs; P09 does).
