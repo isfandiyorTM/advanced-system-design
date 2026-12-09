@@ -68,3 +68,15 @@ Job: tells guests what happened, by email or SMS.
 | Confirmation message | The email or SMS that tells the guest the booking is confirmed |
 | Sent | The message was handed to the email/SMS provider |
 | Failed | The message could not be sent |
+
+## Same word, different meaning
+
+| Word | Rooms | Reservations | Payments | Notifications |
+|---|---|---|---|---|
+| Room | R8 itself: Deluxe, its nightly price, in or out of service | Only the number R8 written on a reservation | Not used | Just text in the message: "Room R8" |
+| Status | In service / out of service | Confirmed / Cancelled | Paid / Declined | Sent / Failed |
+| Cancel | Take a room off sale | Withdraw a reservation (it stays as Cancelled history) | Refund a deposit | Not used |
+
+If Notifications could change a reservation's status to Failed, a failed SMS would overwrite
+Maya's Confirmed R101 and she would lose room R7 just because a message did not go out — breaking
+rule R6 (a failed message must never lose a booking). So each context keeps its own status.
