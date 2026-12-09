@@ -135,3 +135,7 @@ can see this kind of problem. I removed the line and all checks were green again
 - Tests: 8 passed, plus `lint-imports` → `Contracts: 3 kept, 0 broken.` (11 green checks).
 - Demo: the same nine lines — `diff` against the P03 program shows no difference.
 - Race: still "Double booking!" (P09 fixes it). Same as "Before".
+
+# P07 design notes
+
+Before: 8 tests and `Contracts: 3 kept, 0 broken.` (P06 checks green).
