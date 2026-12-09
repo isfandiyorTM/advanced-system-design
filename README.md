@@ -23,5 +23,6 @@ I work alone and use **Python** for all code.
 | P04 | Refactoring with tests and SOLID: protocols, modules, rule R6, SMS | `Practice/P04.md`, `hotel-booking/` (tag `p04-done`) |
 | P05 | Bounded contexts: quality scenarios, words, rule owners, context map | `Practice/P05.md`, `hotel-booking/docs/` (tag `p05-done`) |
 | P06 | Modular monolith: four modules, import-linter border checks, ADR-001 | `Practice/P06.md`, `hotel-booking/` (tag `p06-done`) |
+| P07 | Capacity estimate, OpenAPI contract, FastAPI web app, PostgreSQL stores | `Practice/P07.md`, `hotel-booking/` (tag `p07-done`) |
 
 (The table grows as each practice is finished.)

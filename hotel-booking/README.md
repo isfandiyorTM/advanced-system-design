@@ -5,21 +5,25 @@ each practice after that improves it.
 
 ## Run it
 
-Needs Python 3.10 or newer. The app itself needs no packages; the architecture check
-(since P06) needs import-linter, installed once in a virtual environment:
+Needs Python 3.10+ and, for the web app, PostgreSQL (Docker Desktop).
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements.txt
 ```
 
 ```powershell
-python main.py                   # the normal demo (9 lines)
+docker compose up -d             # PostgreSQL 18 with db/init.sql (rooms R7, R8)
+python main.py                   # the API on http://localhost:5080 (see docs/openapi.yaml)
+python main.py --demo            # the console demo (9 lines)
 python main.py --race            # two guests book the same room at the same moment
-python -m unittest -v            # the 8 tests
+python -m unittest -v            # 12 tests (8 booking + 4 API), no database needed
 lint-imports                     # the 3 module-border checks
+python tools/capacity.py         # the capacity estimate
 ```
+
+Try the API with the request bodies in `docs/requests/` — see `docs/api-check.md`.
 
 ## Files
 
@@ -31,18 +35,23 @@ hotel-booking/
 │   ├── quality-scenarios.md stakeholders and S1–S6 (P05)
 │   ├── contexts.md         the four bounded contexts, rule owners, borders (P05)
 │   ├── adr-001-modular-monolith.md   why one app with four modules (P06)
+│   ├── capacity.md, openapi.yaml, api-check.md, requests/   (P07)
 │   └── diagrams.drawio     8 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
 │                           Classes - after (P04), Context map (P05), Modules (P06)
-├── hotel_booking/          the app: four modules (since P06)
+├── db/init.sql             the two tables, R7 and R8 (P07)
+├── hotel_booking/          the app: four modules (since P06) + api.py (P07)
 │   ├── rooms/              Room, RoomCatalog | internal: InMemoryRoomCatalog
 │   ├── reservations/       BookingService, the booking rule | internal: InMemoryReservationStore
 │   ├── payments/           PaymentService, PaymentStatus | internal: SimulatedPaymentService
 │   └── notifications/      Confirmation, NotificationSender | internal: email and SMS senders
 ├── main.py                 wiring + demo + race: the only app file that names internal code
 ├── pyproject.toml          the 3 module-border checks (import-linter)
-├── requirements-dev.txt    import-linter
-└── test_booking_service.py the tests
+├── docker-compose.yml      PostgreSQL 18 (P07)
+├── requirements.txt        pinned packages
+├── test_api.py             4 API tests (P07)
+├── tools/capacity.py       the capacity estimate (P07)
+└── test_booking_service.py 8 booking tests
 ```
 
 Open `docs/diagrams.drawio` at <https://app.diagrams.net> (File → Open from → Device), or with

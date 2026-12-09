@@ -183,3 +183,11 @@ Checks (psql):
 
 The database keeps those two rules by itself. The booking rule (no overlapping Confirmed stays)
 is still checked by BookingService — P09 moves it into the database.
+
+## After
+
+- Checks: 12 tests OK (8 behaviour + 4 API) and `Contracts: 3 kept, 0 broken.` → 15 green.
+- The seven API requests against PostgreSQL: all exactly as expected (`docs/api-check.md`).
+- Restart check: Maya's R102 is still there after stopping and starting the app — the app keeps no
+  state between requests; PostgreSQL does. `--demo` prints the same nine lines; `--race` still
+  double-books (P09).
