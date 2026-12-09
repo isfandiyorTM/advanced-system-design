@@ -1,8 +1,8 @@
 P02 synthetic lab values (not a booking)
-time=2026-12-09T09:38:51
-pid=23024
-ppid=23160
+time=2026-12-09T09:39:11
+pid=2844
+ppid=22736
 platform=Windows 11
 iterations=2000000
 total=5999995
-requested_exit_code=7
+requested_exit_code=0

@@ -1,0 +1,73 @@
+=== OUTPUT (part 1, before Enter)
+[parent] PID=22736  starting the child...
+[parent] child started with PID=2844; now waiting for it to end
+[child]  PID=2844  PPID=22736  platform=Windows
+[child]  calculation finished: 2000000 iterations, total=5999995
+[child]  waiting - inspect my PID now, then press Enter to finish... 
+=== INSPECTION at 2026-12-09 09:39:09
+
+
+ProcessId         : 22736
+ParentProcessId   : 6524
+Name              : python.exe
+ThreadCount       : 4
+WorkingSet_KiB    : 14264
+PrivateMemory_KiB : 8940
+VirtualSize_MiB   : 4176
+HandleCount       : 79
+CommandLine       : C:\Python314\python.exe -u .\starter\parent.py
+
+ProcessId         : 2844
+ParentProcessId   : 22736
+Name              : python.exe
+ThreadCount       : 8
+WorkingSet_KiB    : 20856
+PrivateMemory_KiB : 10316
+VirtualSize_MiB   : 4230
+HandleCount       : 165
+CommandLine       : C:\Python314\python.exe -u D:\University\Advanced\Practice\P02-lab\starter\child.py
+
+
+
+
+=== GRANDPARENT (who started parent)
+
+
+ProcessId       : 6524
+ParentProcessId : 10524
+Name            : py.exe
+
+
+
+
+=== CHILD THREADS
+
+   Id ThreadState   WaitReason
+   -- -----------   ----------
+ 3048        Wait    Executive
+10628        Wait EventPairLow
+16352        Wait EventPairLow
+22984        Wait EventPairLow
+22272        Wait  UserRequest
+12456        Wait  UserRequest
+ 2156        Wait EventPairLow
+18368        Wait EventPairLow
+
+
+
+=== OUTPUT (after Enter)
+[child]  saved D:\University\Advanced\Practice\P02-lab\output\child-result.txt
+[child]  exiting with code 0
+[parent] child 2844 ended. Child exit code: 0
+
+=== parent process exit 0
+=== FILE
+P02 synthetic lab values (not a booking)
+time=2026-12-09T09:39:11
+pid=2844
+ppid=22736
+platform=Windows 11
+iterations=2000000
+total=5999995
+requested_exit_code=0
+

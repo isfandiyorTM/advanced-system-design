@@ -14,7 +14,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-EXIT_CODE = 7          # demonstration exit code; P02 experiment: change to 0
+EXIT_CODE = 0          # demonstration exit code; P02 experiment: change to 0
 ITERATIONS = 2_000_000  # size of the short calculation
 
 OUTPUT_FILE = Path(__file__).resolve().parent.parent / "output" / "child-result.txt"
