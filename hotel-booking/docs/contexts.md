@@ -1,0 +1,24 @@
+# Hotel contexts
+
+## Words
+
+| Word | Meaning here | Name in our code |
+|---|---|---|
+| Stay | Check-in to check-out, half-open: 12–14 Nov = the nights of the 12th and 13th | `DateRange` (`check_in`, `check_out`) |
+| Reservation | Guest + room + stay + status, with an id such as R101 | `Reservation` |
+| Confirmed | The room is promised to this guest for these nights | `ReservationStatus.CONFIRMED` |
+| Guest | The person who stays; known by name and email (Maya, maya@example.com) | `Guest` |
+| Room | One room the hotel sells, known by its number: R7, R8 | `Room` (`number`, `type`) |
+| Room type | The kind of room: Standard (R7) or Deluxe (R8) | `Room.type` |
+| Nightly price | What one night in the room costs; Deluxe costs more than Standard | not in code yet |
+| Out of service | The room is not on sale for a while, e.g. R8 closed next week for repairs | not in code yet |
+| Cancelled | The promise is withdrawn; the nights are free again, the reservation is kept as history | `ReservationStatus.CANCELLED` |
+| Book | Ask for a room for a stay and get Accepted + an id, or a reason why not | `BookingService.reserve(guest, room, stay)` |
+| Cancel | Withdraw a reservation, e.g. Maya cancels R101 | `BookingService.cancel(reservation_id)`, `Reservation.cancel()` |
+| Free rooms | Rooms with no Confirmed reservation sharing a night with the stay | `BookingService.find_free_rooms(stay)` |
+| Deposit | 30% of the stay's price, taken when the guest books | not in code yet |
+| Paid | The deposit was taken successfully | not in code yet |
+| Declined | The card or payment was refused; no money taken | not in code yet |
+| Confirmation message | The email or SMS telling the guest the booking is confirmed | `NotificationSender.send_confirmation(reservation)` |
+| Sent | The message reached the email/SMS provider | not in code yet |
+| Failed | The message could not be sent; the booking stays (rule R6) | only as `BookingResult.notification_failed` |
