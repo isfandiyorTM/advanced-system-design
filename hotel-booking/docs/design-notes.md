@@ -120,3 +120,12 @@ Checked by import-linter (`pyproject.toml`, run `lint-imports`):
 3. Payments and Notifications do not depend on Reservations — arrows point one way, so no dependency circle.
 
 Result: 8 tests OK, then `Contracts: 3 kept, 0 broken.`
+
+## Broken on purpose
+
+Rule 1 ("Reservations uses only the public contracts of other modules") failed when I added
+`from hotel_booking.notifications.internal import EmailNotificationSender` to
+`reservations/booking.py`. The message named the exact line:
+`hotel_booking.reservations.booking -> hotel_booking.notifications.internal (l.8)`,
+`Contracts: 2 kept, 1 broken.` The 8 behaviour tests stayed green — only the architecture check
+can see this kind of problem. I removed the line and all checks were green again.
