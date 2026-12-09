@@ -41,3 +41,8 @@ A booking can be looked up by its id.
 Check: R101 → Maya, R7, 12–14 November, Confirmed.
 Proof: the demo does not print a lookup, so I ran `store.find("R101")` after Maya's booking:
 `R101 Maya R7 2026-11-12 2026-11-14 Confirmed`
+
+## R6 · Failed message
+If the confirmation cannot be sent, the booking stays saved and Accepted, and the failure is reported.
+Check: the mail server is down when Maya books R7 for 12–14 November → Accepted R101, the result
+says the message failed, and the store still has 1 reservation.
