@@ -93,3 +93,19 @@ Must stay the same:
 - Tests: `python -m unittest -v` → 8 passed.
 - Demo: `python main.py` → the same nine lines as P03/P04 (last line: "Confirmation emails sent: 2").
 - Race: `python main.py --race` → still "Double booking!" (R101 and R102 for R7).
+
+## Modules
+
+| Module | Public contract (others may use) | Internal code (only the module, the wiring and the tests) |
+|---|---|---|
+| Rooms | `Room`, the room catalog promise `RoomCatalog` | `InMemoryRoomCatalog` |
+| Reservations | `BookingService`, `BookingResult`, `Reservation`, `DateRange`, `Guest`, `ReservationStatus`, the store promise `ReservationStore` | `InMemoryReservationStore` |
+| Payments | `PaymentStatus`, the payment service promise `PaymentService` | `SimulatedPaymentService` |
+| Notifications | `Confirmation`, the notification sender promise `NotificationSender` | `EmailNotificationSender`, `SmsNotificationSender` |
+
+In Python a module is a package (a folder with `__init__.py`); its `__init__.py` is the public
+contract and `internal.py` holds the internal classes.
+
+Note: the `notifications/` folder is created in Step 3, in the same move that deletes the old
+`hotel_booking/notifications.py` — a folder and a file with the same name cannot live side by
+side (Python would import the folder and silently ignore the file).
