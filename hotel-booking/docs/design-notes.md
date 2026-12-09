@@ -85,3 +85,11 @@ Must stay the same:
   (`git show p03-done:hotel-booking/hotel_booking.py`) using `diff`, and there was no difference.
 - Race: `python main.py --race` **still double-books** (Maya R101 and Omar R102 for R7, 12–14 Nov).
   Correct for today: a refactoring does not fix bugs.
+
+# P06 design notes
+
+## Before
+
+- Tests: `python -m unittest -v` → 8 passed.
+- Demo: `python main.py` → the same nine lines as P03/P04 (last line: "Confirmation emails sent: 2").
+- Race: `python main.py --race` → still "Double booking!" (R101 and R102 for R7).
