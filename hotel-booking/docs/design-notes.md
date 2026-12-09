@@ -163,3 +163,23 @@ Contract check: `docs/openapi.yaml` validated as OpenAPI 3.1 with `openapi-spec-
 
 Result: `Ran 12 tests … OK` and `Contracts: 3 kept` (15 green). When I changed the expected 409 to
 201 the second test failed (`AssertionError: 201 != 409`), so the test really checks the status; changed back.
+
+## The database (Step 2)
+
+`docker-compose.yml` runs PostgreSQL 18 (database/user/password `hotel`, port 5432) and runs
+`db/init.sql` once: two tables, one per module (`rooms` for Rooms, `reservations` for
+Reservations), no foreign key between them, R7 and R8 inserted.
+
+**How I ran it:** Docker Desktop was not installed on my laptop yet (and the C: drive was full), so
+for these checks I ran a **local PostgreSQL 18.4** (the official Windows binaries, unzipped on D:)
+set up exactly like the compose file: same version, database, user, password and port, and the
+same `db/init.sql`. The app cannot tell the difference — it only connects to `localhost:5432`.
+Once Docker is installed, `docker compose up -d` replaces it with no code change.
+
+Checks (psql):
+- `SELECT * FROM rooms;` → R7 Standard, R8 Deluxe (2 rows).
+- A second `R101` → `ERROR: duplicate key value violates unique constraint "reservations_pkey"`.
+- A 15–15 Nov stay → `ERROR: new row … violates check constraint "reservations_check"`.
+
+The database keeps those two rules by itself. The booking rule (no overlapping Confirmed stays)
+is still checked by BookingService — P09 moves it into the database.
