@@ -1,0 +1,33 @@
+=============
+Import Linter
+=============
+
+
+---------
+Contracts
+---------
+
+Analyzed 12 files, 13 dependencies.
+-----------------------------------
+
+Reservations uses only the public contracts of other modules BROKEN
+Rooms does not depend on any other module KEPT
+Payments and Notifications do not depend on Reservations KEPT
+
+Contracts: 2 kept, 1 broken.
+
+
+----------------
+Broken contracts
+----------------
+
+Reservations uses only the public contracts of other modules
+------------------------------------------------------------
+
+hotel_booking.reservations is not allowed to import 
+hotel_booking.notifications.internal:
+
+-   hotel_booking.reservations.booking -> hotel_booking.notifications.internal 
+(l.8)
+
+
