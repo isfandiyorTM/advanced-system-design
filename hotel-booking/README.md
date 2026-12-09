@@ -8,8 +8,9 @@ each practice after that improves it.
 Needs Python 3.10 or newer. No packages.
 
 ```powershell
-python hotel_booking.py          # the normal demo (9 lines)
-python hotel_booking.py --race   # two guests book the same room at the same moment
+python main.py                   # the normal demo (9 lines)
+python main.py --race            # two guests book the same room at the same moment
+python -m unittest -v            # the tests
 ```
 
 ## Files
@@ -20,8 +21,15 @@ hotel-booking/
 │   ├── requirements.md     R1–R5, examples and proof lines
 │   ├── design-notes.md     short answers from each step
 │   └── diagrams.drawio     5 pages: Use cases, Classes,
-│                           Sequence - book, Sequence - cancel, Activity - book
-└── hotel_booking.py        the program
+│                           Sequence - book, Sequence - cancel, Activity - book,
+│                           Classes - after (P04)
+├── hotel_booking/          the app, one job per file (since P04)
+│   ├── domain.py           DateRange, Guest, Room, Reservation, ReservationStatus
+│   ├── booking.py          BookingService, BookingResult
+│   ├── stores.py           ReservationStore (protocol), InMemoryReservationStore
+│   └── notifications.py    NotificationSender (protocol), email and SMS senders
+├── main.py                 the demo and the race; picks the real store and sender
+└── test_booking_service.py the tests
 ```
 
 Open `docs/diagrams.drawio` at <https://app.diagrams.net> (File → Open from → Device), or with

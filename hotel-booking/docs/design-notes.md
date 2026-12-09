@@ -77,3 +77,11 @@ Must stay the same:
   whatever it is about, touches the same file.
 - Noted, not fixed: the demo pause `time.sleep(self.slow_step_seconds)` sits inside `reserve()`.
   It stays on purpose so the race can still be shown; it goes when the database arrives.
+
+## Proof
+
+- Tests: `python -m unittest -v` → **6 passed**, and no test body changed (only `new_service()` and the import line).
+- Demo: `python main.py` prints **the same nine lines** as P03 — I compared it with the P03 program
+  (`git show p03-done:hotel-booking/hotel_booking.py`) using `diff`, and there was no difference.
+- Race: `python main.py --race` **still double-books** (Maya R101 and Omar R102 for R7, 12–14 Nov).
+  Correct for today: a refactoring does not fix bugs.
