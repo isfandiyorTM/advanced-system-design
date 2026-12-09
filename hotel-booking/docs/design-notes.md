@@ -151,3 +151,15 @@ Before: 8 tests and `Contracts: 3 kept, 0 broken.` (P06 checks green).
 
 Contract check: `docs/openapi.yaml` validated as OpenAPI 3.1 with `openapi-spec-validator`
 (3 paths, no errors) instead of the Swagger web editor.
+
+## API tests
+
+(`test_api.py`, FastAPI TestClient, list store — no server and no database needed)
+
+- Search: `GET /rooms/availability?checkIn=2026-11-12&checkOut=2026-11-14` → 200 and the exact body with R7 and R8, `next: null`.
+- Book, then book again: POST Maya R7 12–14 → 201 `{"id":"R101",…}`; POST Omar R7 13–15 → 409 `Unavailable`.
+- Wrong dates: POST with checkOut = checkIn → 400 `InvalidDates` as `application/problem+json`.
+- Cancel twice: DELETE /reservations/R101 → 204, then 404 `NotFound`.
+
+Result: `Ran 12 tests … OK` and `Contracts: 3 kept` (15 green). When I changed the expected 409 to
+201 the second test failed (`AssertionError: 201 != 409`), so the test really checks the status; changed back.
