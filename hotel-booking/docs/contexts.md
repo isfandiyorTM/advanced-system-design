@@ -38,6 +38,9 @@ Rules this context owns:
 - A room that is out of service is not offered to guests. (card 4)
 - The nightly price depends on the room type. (card 5)
 
+Needs from other contexts: nothing.
+Tells other contexts: the list of rooms, when Reservations asks.
+
 ## Reservations
 
 Job: decides whether a guest gets a room for some nights, and keeps every reservation.
@@ -58,6 +61,9 @@ Rules this context owns:
 - Check-out must be after check-in. (card 2)
 - Cancelling a reservation frees its nights for new bookings. (card 3)
 
+Needs from other contexts: the list of rooms (Rooms); from P17, a deposit taken (Payments).
+Tells other contexts: ReservationConfirmed (Notifications).
+
 ## Payments
 
 Job: takes deposits and records whether they were paid.
@@ -72,6 +78,9 @@ Rules this context owns:
 - The deposit is 30% of the stay's price. (card 6)
 - Only a Paid deposit can be refunded. (card 7)
 
+Needs from other contexts: the nightly price (Rooms), to work out 30%.
+Tells other contexts: Paid or Declined, as the answer to Reservations.
+
 ## Notifications
 
 Job: tells guests what happened, by email or SMS.
@@ -84,6 +93,9 @@ Job: tells guests what happened, by email or SMS.
 
 Rules this context owns:
 - A failed message is recorded as Failed and never changes the reservation. (card 8)
+
+Needs from other contexts: the ReservationConfirmed event with its five fields (Reservations).
+Tells other contexts: nothing.
 
 ## Same word, different meaning
 
@@ -111,3 +123,48 @@ The owner of a rule is the context that keeps all the data the rule has to read.
 | 6 | The deposit is 30% of the stay's price. | Payments | Money rules belong to Payments; it asks Rooms for the nightly price. |
 | 7 | Only a Paid deposit can be refunded. | Payments | It keeps the payment status (Paid / Declined). |
 | 8 | A failed message is recorded as Failed and never changes the reservation. | Notifications | It keeps the message status; it never touches Reservations' data (rule R6). |
+
+## Between contexts
+
+### Reservations → Notifications: ReservationConfirmed (event)
+
+Sent when: a reservation is saved as Confirmed.
+
+Fields:
+- reservation_id: R101
+- guest_email: maya@example.com
+- room_number: R7
+- check_in: 2026-11-12
+- check_out: 2026-11-14
+
+Reservations does not wait for an answer. A failed message never changes R101 (rule R6).
+
+Never crosses: Reservations' list of reservations. Notifications never reads it.
+
+### Reservations → Rooms: which rooms exist? (question)
+
+Sent when: a guest searches free rooms or books, and Reservations needs the rooms on sale.
+
+What Reservations sends: nothing but the question (later: the stay, so out-of-service rooms can be left out).
+
+The answer and its fields: a list of rooms, each with
+- number: R7
+- type: Standard
+
+(R8, Deluxe in the same way; later also the nightly price.)
+
+Never crosses: reservations. Rooms never learns who booked what, and never asks Reservations anything.
+
+### Reservations → Payments: take a deposit (question, from P17)
+
+Sent when: a booking needs its deposit before it is final (from P17).
+
+What Reservations sends:
+- reservation_id: R101
+- amount: the deposit, 30% of the stay's price
+
+The answer and its fields:
+- status: Paid or Declined
+
+Never crosses: the booking rule and the reservation list. Payments never decides whether a room is
+free; Reservations decides what Paid or Declined means for the booking.
