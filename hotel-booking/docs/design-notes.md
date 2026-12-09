@@ -15,3 +15,15 @@ A change in a diagram is cheap; the same change in finished code is expensive.
 - `has_overlap(room, stay)` lives in **ReservationStore**, because only the store can see all
   the reservations at once. Each reservation answers for itself with `blocks(room, stay)`, and the
   store asks every one of them.
+
+## Activity traces
+
+Maya already has R7 for 12–14 November.
+
+1. **Omar, R7, 13–15 November.** Check-out after check-in? **Yes** (15 > 13). A Confirmed booking
+   shares a night? **Yes** — the night of the 13th is Maya's. → ends at **Unavailable**, nothing saved.
+2. **Nora, R7, 14–16 November.** Check-out after check-in? **Yes**. A Confirmed booking shares a
+   night? **No** — Maya leaves on the morning of the 14th, Nora needs the 14th and 15th.
+   → Save as Confirmed → send the email → ends at **Accepted R102**.
+3. **Omar, R8, 15–15 November.** Check-out after check-in? **No** (15 is not after 15).
+   → ends at **InvalidDates**, nothing saved. The second question is never asked.
