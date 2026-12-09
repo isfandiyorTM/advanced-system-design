@@ -27,3 +27,9 @@ Maya already has R7 for 12–14 November.
    → Save as Confirmed → send the email → ends at **Accepted R102**.
 3. **Omar, R8, 15–15 November.** Check-out after check-in? **No** (15 is not after 15).
    → ends at **InvalidDates**, nothing saved. The second question is never asked.
+
+## Prediction
+
+Before running: Nora's request (R7, 14–16 November) will be **Accepted with id R102**. Maya's
+R101 ends on the 14th, so they share no night, and R102 is the next id because one reservation
+(R101) is already in the store. Omar's rejected request saves nothing, so it does not use up an id.
