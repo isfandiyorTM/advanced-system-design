@@ -18,9 +18,9 @@ python -m unittest -v            # the tests
 ```
 hotel-booking/
 ├── docs/
-│   ├── requirements.md     R1–R5, examples and proof lines
+│   ├── requirements.md     R1–R6, examples and proof lines
 │   ├── design-notes.md     short answers from each step
-│   └── diagrams.drawio     5 pages: Use cases, Classes,
+│   └── diagrams.drawio     6 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
 │                           Classes - after (P04)
 ├── hotel_booking/          the app, one job per file (since P04)

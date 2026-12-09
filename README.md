@@ -11,7 +11,7 @@ I work alone and use **Python** for all code.
 |---|---|
 | `Practice/` | My written answers for each practice (`P01.md`, `P02.md`, …) — what I did, what I observed, and why |
 | `Practice/P02-lab/` | The P02 operating-system lab: a parent process that starts a child process |
-| `hotel-booking/` | The hotel booking app. It is one project that grows from P03 to P12 |
+| `hotel-booking/` | The hotel booking app. It is one project that grows from P03 to P12; a git tag `pNN-done` marks how it looked at the end of each practice |
 
 ## The practices
 
@@ -20,5 +20,6 @@ I work alone and use **Python** for all code.
 | P01 | Course introduction and the ticket-booking project | `Practice/P01.md` |
 | P02 | OS introduction, kernels and process lifecycle | `Practice/P02.md`, `Practice/P02-lab/` |
 | P03 | Hotel booking app: requirements, UML, first code, the race | `Practice/P03.md`, `hotel-booking/` |
+| P04 | Refactoring with tests and SOLID: protocols, modules, rule R6, SMS | `Practice/P04.md`, `hotel-booking/` (tag `p04-done`) |
 
 (The table grows as each practice is finished.)
