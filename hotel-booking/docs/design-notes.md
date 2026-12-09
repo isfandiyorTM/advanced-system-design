@@ -139,3 +139,15 @@ can see this kind of problem. I removed the line and all checks were green again
 # P07 design notes
 
 Before: 8 tests and `Contracts: 3 kept, 0 broken.` (P06 checks green).
+
+## API decisions
+
+- **Order of the free rooms:** by the room number as text, so "R10" comes before "R7" (letter by
+  letter: "1" < "7"). `after` compares text the same way, so every client knows what "the next page" means.
+- **Which key a client compares:** `title` (e.g. `Unavailable`). `detail` is a sentence for people
+  and may change any time.
+- **Room type:** not a fixed list in the API — it is catalog data from the `rooms` table (Standard,
+  Deluxe…), so a new room type needs no API change.
+
+Contract check: `docs/openapi.yaml` validated as OpenAPI 3.1 with `openapi-spec-validator`
+(3 paths, no errors) instead of the Swagger web editor.
