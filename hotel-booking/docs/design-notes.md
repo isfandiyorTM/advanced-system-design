@@ -129,3 +129,9 @@ Rule 1 ("Reservations uses only the public contracts of other modules") failed w
 `hotel_booking.reservations.booking -> hotel_booking.notifications.internal (l.8)`,
 `Contracts: 2 kept, 1 broken.` The 8 behaviour tests stayed green — only the architecture check
 can see this kind of problem. I removed the line and all checks were green again.
+
+## After
+
+- Tests: 8 passed, plus `lint-imports` → `Contracts: 3 kept, 0 broken.` (11 green checks).
+- Demo: the same nine lines — `diff` against the P03 program shows no difference.
+- Race: still "Double booking!" (P09 fixes it). Same as "Before".

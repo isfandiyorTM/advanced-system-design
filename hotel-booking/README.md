@@ -30,15 +30,18 @@ hotel-booking/
 │   ├── design-notes.md     short answers from each step
 │   ├── quality-scenarios.md stakeholders and S1–S6 (P05)
 │   ├── contexts.md         the four bounded contexts, rule owners, borders (P05)
-│   └── diagrams.drawio     7 pages: Use cases, Classes,
+│   ├── adr-001-modular-monolith.md   why one app with four modules (P06)
+│   └── diagrams.drawio     8 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
-│                           Classes - after (P04), Context map (P05)
-├── hotel_booking/          the app, one job per file (since P04)
-│   ├── domain.py           DateRange, Guest, Room, Reservation, ReservationStatus
-│   ├── booking.py          BookingService, BookingResult
-│   ├── stores.py           ReservationStore (protocol), InMemoryReservationStore
-│   └── notifications.py    NotificationSender (protocol), email and SMS senders
-├── main.py                 the demo and the race; picks the real store and sender
+│                           Classes - after (P04), Context map (P05), Modules (P06)
+├── hotel_booking/          the app: four modules (since P06)
+│   ├── rooms/              Room, RoomCatalog | internal: InMemoryRoomCatalog
+│   ├── reservations/       BookingService, the booking rule | internal: InMemoryReservationStore
+│   ├── payments/           PaymentService, PaymentStatus | internal: SimulatedPaymentService
+│   └── notifications/      Confirmation, NotificationSender | internal: email and SMS senders
+├── main.py                 wiring + demo + race: the only app file that names internal code
+├── pyproject.toml          the 3 module-border checks (import-linter)
+├── requirements-dev.txt    import-linter
 └── test_booking_service.py the tests
 ```
 
