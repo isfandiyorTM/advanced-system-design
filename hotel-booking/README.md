@@ -10,7 +10,7 @@ Needs Python 3.10 or newer. The app itself needs no packages; the architecture c
 
 ```powershell
 python -m venv .venv
-.venv\Scriptsctivate                 # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 ```
 
