@@ -33,3 +33,23 @@ Maya already has R7 for 12–14 November.
 Before running: Nora's request (R7, 14–16 November) will be **Accepted with id R102**. Maya's
 R101 ends on the 14th, so they share no night, and R102 is the next id because one reservation
 (R101) is already in the store. Omar's rejected request saves nothing, so it does not use up an id.
+
+## The race
+
+Prediction: R7 should have only 1 Confirmed reservation, but because each request now waits
+half a second between checking and saving, I expect **2** — a double booking.
+
+What I got (`python hotel_booking.py --race`):
+
+```
+Maya and Omar both book R7 for 12-14 Nov at the same moment...
+Maya: Accepted R101
+Omar: Accepted R102
+Confirmed reservations for R7 on 12-14 Nov: 2
+Double booking! Both requests checked before either one saved.
+```
+
+Both requests ran `has_overlap()` while the store was still empty, so both got `False`, and
+then each one called `save()` trusting its old answer — R7 got two Confirmed bookings and R3 broke.
+The problem sits in the gap between `self.store.has_overlap(room, stay)` (the check) and
+`self.store.save(reservation)` (the act) in `reserve()`: a race condition, "check, then act".
