@@ -21,5 +21,6 @@ I work alone and use **Python** for all code.
 | P02 | OS introduction, kernels and process lifecycle | `Practice/P02.md`, `Practice/P02-lab/` |
 | P03 | Hotel booking app: requirements, UML, first code, the race | `Practice/P03.md`, `hotel-booking/` |
 | P04 | Refactoring with tests and SOLID: protocols, modules, rule R6, SMS | `Practice/P04.md`, `hotel-booking/` (tag `p04-done`) |
+| P05 | Bounded contexts: quality scenarios, words, rule owners, context map | `Practice/P05.md`, `hotel-booking/docs/` (tag `p05-done`) |
 
 (The table grows as each practice is finished.)

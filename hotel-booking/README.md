@@ -20,9 +20,11 @@ hotel-booking/
 ├── docs/
 │   ├── requirements.md     R1–R6, examples and proof lines
 │   ├── design-notes.md     short answers from each step
-│   └── diagrams.drawio     6 pages: Use cases, Classes,
+│   ├── quality-scenarios.md stakeholders and S1–S6 (P05)
+│   ├── contexts.md         the four bounded contexts, rule owners, borders (P05)
+│   └── diagrams.drawio     7 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
-│                           Classes - after (P04)
+│                           Classes - after (P04), Context map (P05)
 ├── hotel_booking/          the app, one job per file (since P04)
 │   ├── domain.py           DateRange, Guest, Room, Reservation, ReservationStatus
 │   ├── booking.py          BookingService, BookingResult
