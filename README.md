@@ -26,5 +26,6 @@ I work alone and use **Python** for all code.
 | P07 | Capacity estimate, OpenAPI contract, FastAPI web app, PostgreSQL stores | `Practice/P07.md`, `hotel-booking/` (tag `p07-done`) |
 | P08 | Measure the search, Redis cache-aside, stale result, invalidation, ADR-002 | `Practice/P08.md`, `hotel-booking/` (tag `p08-done`) |
 | P09 | The double booking: reproduced, traced, four repairs measured, exclusion constraint, ADR-003 | `Practice/P09.md`, `hotel-booking/` (tag `p09-done`) |
+| P10 | Email out of the request: queue + worker, bound, backpressure, drain on shutdown, ADR-004 | `Practice/P10.md`, `hotel-booking/` (tag `p10-done`) |
 
 (The table grows as each practice is finished.)

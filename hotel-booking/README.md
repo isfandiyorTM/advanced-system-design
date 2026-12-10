@@ -18,13 +18,18 @@ docker compose up -d             # PostgreSQL 18 (db/init.sql: rooms R7, R8) + R
 python main.py                   # the API on http://localhost:5080 (see docs/openapi.yaml)
 python main.py --demo            # the console demo (9 lines)
 python main.py --race            # two guests book the same room at the same moment (list store)
-python -m unittest -v            # 16 tests (8 booking + 8 API), no database or Redis needed
+python -m unittest -v            # 19 tests (8 booking + 3 queue + 8 API), no database or Redis needed
 lint-imports                     # the 3 module-border checks
 python tools/capacity.py         # the capacity estimate
 python tools/measure.py          # 1,000 searches: times + GET /stats difference (app running)
 python tools/race_http.py        # two bookings at once (start the app with HOTEL_SLOW_STEP=1)
 python tools/guard_experiment.py lock|optimistic   # P09 guard-row experiments
+python tools/burst.py            # 30 bookings at once, then GET /stats (try HOTEL_EMAIL_SECONDS=1)
 ```
+
+Settings (environment variables): `HOTEL_PORT` (5080), `HOTEL_SLOW_STEP` (pause between check and
+save, P09), `HOTEL_EMAIL_SECONDS` (slow mail server), `HOTEL_QUEUE_CAPACITY` (10), `HOTEL_WORKERS` (1)
+(P10), `HOTEL_DB_PORT`, `HOTEL_REDIS_PORT`.
 
 Try the API with the request bodies in `docs/requests/` — see `docs/api-check.md`.
 
@@ -41,6 +46,7 @@ hotel-booking/
 │   ├── capacity.md, openapi.yaml, api-check.md, requests/   (P07)
 │   ├── cache-experiment.md, adr-002-cache-availability.md   (P08)
 │   ├── interleaving.md, adr-003-booking-concurrency.md      (P09)
+│   ├── queue-trace.md, adr-004-notification-concurrency.md  (P10)
 │   └── diagrams.drawio     8 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
 │                           Classes - after (P04), Context map (P05), Modules (P06)
@@ -55,7 +61,7 @@ hotel-booking/
 ├── docker-compose.yml      PostgreSQL 18 (P07)
 ├── requirements.txt        pinned packages
 ├── test_api.py             4 API tests (P07)
-├── tools/                  capacity.py (P07), measure.py (P08), race_http.py + guard_experiment.py (P09)
+├── tools/                  capacity.py (P07), measure.py (P08), race_http.py + guard_experiment.py (P09), burst.py (P10)
 └── test_booking_service.py 8 booking tests
 ```
 

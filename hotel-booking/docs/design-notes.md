@@ -282,3 +282,8 @@ the only shared state is the queue itself.
   work beyond what it can promise.
 - **What it still cannot do:** survive a killed process — queued emails live only in memory
   (that needs a transactional outbox).
+
+## After (P10)
+
+19 tests + 3 contracts green. Bookings answer in milliseconds with a 1-second mail server; a burst is
+bounded (30 bookings → 11 emails accepted, 19 refused and counted); a polite stop drains the queue.
