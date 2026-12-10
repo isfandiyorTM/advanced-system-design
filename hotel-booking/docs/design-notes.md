@@ -451,3 +451,9 @@ hotel-read-from: replica
 
 Two new tests (nobody else reads the primary; the window ends after 5 s, using a test clock).
 27 tests + 3 contracts green. Contract 1.4.0: `GET /reservations/{id}`, `Hotel-Read-From`, the cookie.
+
+## After (P12)
+
+27 tests + 3 contracts green. The replica streams asynchronously; the booking page and cache misses
+read it, a guest's own reads go to the primary for 5 s after she writes, and reads fall back to the
+primary if the replica is down. ADR-006.

@@ -28,5 +28,10 @@ I work alone and use **Python** for all code.
 | P09 | The double booking: reproduced, traced, four repairs measured, exclusion constraint, ADR-003 | `Practice/P09.md`, `hotel-booking/` (tag `p09-done`) |
 | P10 | Email out of the request: queue + worker, bound, backpressure, drain on shutdown, ADR-004 | `Practice/P10.md`, `hotel-booking/` (tag `p10-done`) |
 | P11 | Safe retry: Idempotency-Key in one transaction, 422 for reuse, backoff + jitter + deadline, ADR-005 | `Practice/P11.md`, `hotel-booking/` (tag `p11-done`) |
+| P12 | Read replica: streaming copy, lag measured, read-your-writes cookie, sync vs async tested, ADR-006 | `Practice/P12.md`, `hotel-booking/` (tag `p12-done`) |
 
-(The table grows as each practice is finished.)
+All twelve practices are done. Each `Practice/PNN.md` ends with **"How to explain this to the teacher"**.
+
+**How the work was run:** Python 3.14 on Windows 11; PostgreSQL 18 and Redis 8 in Docker Desktop. P07's
+first checks used a local PostgreSQL 18.4 set up the same way, before Docker was installed, and were
+re-run on Docker afterwards (noted in `hotel-booking/docs/design-notes.md`).
