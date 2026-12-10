@@ -49,6 +49,7 @@ row 5 (the save): Omar's check ran inside it.
 | Repair | Stopped it? | What it cost |
 |---|---|---|
 | In-process lock | With one instance, yes. With two, **no**. | Almost nothing: one lock held for a check and an append. But it lives in one process: a second copy of the app has its own lock, and the real app (PostgreSQL store) never passes through it at all. |
+| `SELECT … FOR UPDATE` on a guard row | Yes | **The loser waited 0.90 s** at its `FOR UPDATE` for a room it was never going to get. Every booking for a room queues behind the one in front, for as long as that transaction lasts (including any email or payment call inside it). |
 
 **Where must a rule live if several processes must obey it?** In the one thing they all share and
 every write passes through: the database.
@@ -79,3 +80,23 @@ DOUBLE BOOKED: the room has two confirmed reservations for the same nights.
 ```
 
 Not one line of code changed — there are simply two processes now.
+
+## Step 5: `SELECT … FOR UPDATE` on a guard row
+
+You cannot lock an overlapping reservation — at check time there is none. So lock a row that always
+exists: `room_booking_guard`, one row per room (owned by Reservations, so Reservations still never
+writes the `rooms` table of the Rooms module). Run with `python tools/guard_experiment.py lock`
+(two real database sessions; Maya holds her transaction open for 1 s, Omar starts 0.1 s later):
+
+```text
+ 0.01s  Maya  BEGIN
+ 0.01s  Maya  SELECT ... FOR UPDATE returned after waiting 0.00s: Maya holds the lock on R7
+ 0.01s  Maya  overlap check sees 0
+ 0.12s  Omar  BEGIN
+ 1.01s  Maya  INSERT R101
+ 1.02s  Maya  COMMIT, which releases the lock
+ 1.02s  Omar  SELECT ... FOR UPDATE returned after waiting 0.90s: Omar holds the lock on R7
+ 1.02s  Omar  overlap check sees 1
+ 1.02s  Omar  refuses: Unavailable (nothing inserted)
+Confirmed reservations for R7 on 12-14 Nov: 1
+```
