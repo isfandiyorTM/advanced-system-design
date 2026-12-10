@@ -262,3 +262,23 @@ instances → one 201, one 409, one Confirmed row. Direct psql INSERT refused by
 # P10 design notes
 
 Before: 16 tests + 3 contracts green (P09).
+
+## Choosing a concurrency model (Step 7)
+
+What the work is: one confirmation email per booking; **nobody waits for it**; it is one stage;
+the only shared state is the queue itself.
+
+- **Actor per room** — rejected: it would serialise a room's bookings in memory and move the booking
+  rule out of the database, which ADR-003 just decided against; far bigger than an email needs.
+- **Reactive pipeline** — rejected: built-in backpressure pays off with many stages; there is one stage.
+- **Fork–join / parallel streams** — rejected: they split one job into parts and wait for all of them;
+  nobody waits for this email, and it is not a part of the booking.
+- **Structured concurrency** — rejected: it makes a task end with the scope that started it; the whole
+  point here is that the email outlives the request.
+- **Software transactional memory** — rejected: it composes changes to shared in-memory state; there is
+  no shared state to compose — the queue is the only shared thing and it is already thread-safe.
+- **Kept: one bounded queue with a worker** — the simplest shape that has a limit: the request hands
+  the job over and returns, the worker sends at its own pace, and the bound refuses (and counts)
+  work beyond what it can promise.
+- **What it still cannot do:** survive a killed process — queued emails live only in memory
+  (that needs a transactional outbox).
