@@ -46,3 +46,31 @@ four requests within 30 seconds, then one more after the TTL:
 
 A stale copy can **mislead a search** (a guest sees R7 as free for up to 30 s and gets 409 when
 booking), but it can **never decide a booking**: POST /reservations never reads the cache.
+
+## After invalidation (Step 6)
+
+A successful booking (201) or cancel (204) now runs `INCR availability:version` **after** the unit
+of work has saved it in PostgreSQL. Every search builds its key with the version, so after a change
+it builds a new key, misses, and asks PostgreSQL. A 409 or 400 changes nothing and does not raise it.
+
+The same four requests from an empty database and cache:
+
+| # | Request | Answer |
+|---|---|---|
+| 1 | Search 12–14 Nov | 200, R7 and R8 (miss, key `availability:v0:…`) |
+| 2 | Maya books R7 | 201 R101 → version becomes 1 |
+| 3 | Search again | 200, **R8 only** — fresh (miss on `availability:v1:…`) |
+| 4 | Omar books R7 | 409 Unavailable |
+
+`redis-cli KEYS *` afterwards: `availability:v0:2026-11-12:2026-11-14` (the old copy — nobody asks
+for it any more, Redis deletes it when its 30 s are over), `availability:v1:2026-11-12:2026-11-14`
+and `availability:version` = 1.
+
+Why a version instead of deleting keys: a booking for 12–14 Nov changes every cached stay that
+overlaps those nights (11–13, 13–20, …). Finding and deleting all of them is hard; raising one
+number makes them all unreachable at once. The TTL is the second safety net: if an invalidation is
+ever missed, a wrong copy lives at most 30 s.
+
+Tests: two new API tests — the second search is a cache hit (`/stats` = 2 searches, 2 queries,
+1 hit, 1 miss), and a booking and a cancel each make the next search fresh. With the invalidate
+line removed from POST, the second test failed; put back, all green: 14 tests + 3 contracts.

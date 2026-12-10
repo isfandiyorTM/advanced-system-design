@@ -162,6 +162,8 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
 
         with unit_of_work() as service:
             result = service.reserve(Guest(body["guestName"], body["guestEmail"]), room, DateRange(check_in, check_out))
+        if result.outcome == "Accepted":
+            cache.invalidate()  # after the unit of work: the booking is saved in PostgreSQL
         return to_http(result)
 
     @app.delete("/reservations/{reservation_id}")
@@ -170,6 +172,7 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
             cancelled = service.cancel(reservation_id)
         if not cancelled:
             return problem(404, "NotFound", f"There is no confirmed reservation {reservation_id}.")
+        cache.invalidate()  # after the unit of work: the cancel is saved in PostgreSQL
         return Response(status_code=204)
 
     return app
