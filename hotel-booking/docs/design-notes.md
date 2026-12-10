@@ -324,3 +324,12 @@ The Step 1 test passes. On PostgreSQL, the same keyed request three times:
 ```
 
 One row in `reservations` (R101). Without a key the old behaviour stays: 409.
+
+## The same key, a different request (Step 5)
+
+After the duplicate key, the stored `request_hash` is compared with the new request's hash.
+Same → a genuine retry, answered with the first booking. Different → `422 IdempotencyKeyReused`
+("This key was used for a different request"): the server reports a client bug instead of guessing.
+On PostgreSQL: k-7f3a for Maya/R7 → 201 R101; the same key for R8 → 422. New test, and
+`docs/openapi.yaml` 1.3.0 documents the optional `Idempotency-Key` header and the 422.
+21 tests + 3 contracts green.

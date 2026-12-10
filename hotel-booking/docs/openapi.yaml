@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hotel booking API
-  version: 1.2.0
+  version: 1.3.0
   description: Search free rooms, book a room and cancel a reservation.
 servers:
   - url: http://localhost:5080
@@ -61,6 +61,16 @@ paths:
     post:
       operationId: reserve
       summary: Book a room for a stay
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            A unique value the client makes up for one booking attempt and sends again, unchanged,
+            when it retries. A repeat with the same key and the same body answers with the booking
+            already made (201, same id) instead of booking again. Keys are kept 24 hours.
+          schema: { type: string, minLength: 1 }
+          example: k-7f3a
       requestBody:
         required: true
         content:
@@ -80,6 +90,9 @@ paths:
         "409":
           $ref: "#/components/responses/Problem"
           description: Unavailable when the room is booked for at least one night of the stay.
+        "422":
+          $ref: "#/components/responses/Problem"
+          description: IdempotencyKeyReused when the Idempotency-Key was already used for a different request.
   /reservations/{id}:
     delete:
       operationId: cancel
@@ -151,7 +164,7 @@ components:
       properties:
         title:
           type: string
-          enum: [Unavailable, InvalidDates, UnknownRoom, InvalidRequest, NotFound]
+          enum: [Unavailable, InvalidDates, UnknownRoom, InvalidRequest, NotFound, IdempotencyKeyReused]
           description: The error's name. Clients compare this value; detail is for people.
         status: { type: integer }
         detail: { type: string }

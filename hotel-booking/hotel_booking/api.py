@@ -200,7 +200,10 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
                 # 1. Claim the key, in the same transaction as the booking. The database decides who was first.
                 claim = keys.claim(idempotency_key, request_hash)
                 if not claim.claimed:
-                    # Seen before: this is a retry. Do not book again - answer with the first booking.
+                    # Seen before. Is it the same request, or the same key on a different one?
+                    if claim.stored_hash != request_hash:
+                        return problem(422, "IdempotencyKeyReused", "This key was used for a different request.")
+                    # A genuine retry. Do not book again - answer with the first booking.
                     return JSONResponse({"id": claim.stored_reservation_id, "status": "Confirmed",
                                          "notificationFailed": False}, 201)
                 # 2. A new key: do the booking exactly as before.
