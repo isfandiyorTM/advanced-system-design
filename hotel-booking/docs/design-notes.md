@@ -258,3 +258,7 @@ process) now prints `Maya: Accepted R101`, `Omar: Unavailable`, "Only one guest 
 16 tests + 3 contracts green. `--race` → only one guest has R7. Race tool with one and with two
 instances → one 201, one 409, one Confirmed row. Direct psql INSERT refused by
 `reservations_no_overlap`. Details in `interleaving.md`, decision in `adr-003-booking-concurrency.md`.
+
+# P10 design notes
+
+Before: 16 tests + 3 contracts green (P09).
