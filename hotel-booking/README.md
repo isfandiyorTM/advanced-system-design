@@ -17,11 +17,13 @@ python -m pip install -r requirements.txt
 docker compose up -d             # PostgreSQL 18 (db/init.sql: rooms R7, R8) + Redis 8
 python main.py                   # the API on http://localhost:5080 (see docs/openapi.yaml)
 python main.py --demo            # the console demo (9 lines)
-python main.py --race            # two guests book the same room at the same moment
-python -m unittest -v            # 14 tests (8 booking + 6 API), no database or Redis needed
+python main.py --race            # two guests book the same room at the same moment (list store)
+python -m unittest -v            # 16 tests (8 booking + 8 API), no database or Redis needed
 lint-imports                     # the 3 module-border checks
 python tools/capacity.py         # the capacity estimate
 python tools/measure.py          # 1,000 searches: times + GET /stats difference (app running)
+python tools/race_http.py        # two bookings at once (start the app with HOTEL_SLOW_STEP=1)
+python tools/guard_experiment.py lock|optimistic   # P09 guard-row experiments
 ```
 
 Try the API with the request bodies in `docs/requests/` — see `docs/api-check.md`.
@@ -38,10 +40,11 @@ hotel-booking/
 │   ├── adr-001-modular-monolith.md   why one app with four modules (P06)
 │   ├── capacity.md, openapi.yaml, api-check.md, requests/   (P07)
 │   ├── cache-experiment.md, adr-002-cache-availability.md   (P08)
+│   ├── interleaving.md, adr-003-booking-concurrency.md      (P09)
 │   └── diagrams.drawio     8 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
 │                           Classes - after (P04), Context map (P05), Modules (P06)
-├── db/init.sql             the two tables, R7 and R8 (P07)
+├── db/init.sql             the two tables, R7 and R8 (P07); id sequence + no-overlap constraint (P09)
 ├── hotel_booking/          the app: four modules (since P06) + api.py (P07), api_cache.py (P08)
 │   ├── rooms/              Room, RoomCatalog | internal: InMemoryRoomCatalog
 │   ├── reservations/       BookingService, the booking rule | internal: InMemoryReservationStore
@@ -52,7 +55,7 @@ hotel-booking/
 ├── docker-compose.yml      PostgreSQL 18 (P07)
 ├── requirements.txt        pinned packages
 ├── test_api.py             4 API tests (P07)
-├── tools/                  capacity.py (P07), measure.py (P08)
+├── tools/                  capacity.py (P07), measure.py (P08), race_http.py + guard_experiment.py (P09)
 └── test_booking_service.py 8 booking tests
 ```
 

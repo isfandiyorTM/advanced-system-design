@@ -25,5 +25,6 @@ I work alone and use **Python** for all code.
 | P06 | Modular monolith: four modules, import-linter border checks, ADR-001 | `Practice/P06.md`, `hotel-booking/` (tag `p06-done`) |
 | P07 | Capacity estimate, OpenAPI contract, FastAPI web app, PostgreSQL stores | `Practice/P07.md`, `hotel-booking/` (tag `p07-done`) |
 | P08 | Measure the search, Redis cache-aside, stale result, invalidation, ADR-002 | `Practice/P08.md`, `hotel-booking/` (tag `p08-done`) |
+| P09 | The double booking: reproduced, traced, four repairs measured, exclusion constraint, ADR-003 | `Practice/P09.md`, `hotel-booking/` (tag `p09-done`) |
 
 (The table grows as each practice is finished.)

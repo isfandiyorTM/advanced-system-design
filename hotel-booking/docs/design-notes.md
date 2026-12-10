@@ -252,3 +252,9 @@ The store contract now promises: `save` raises `OverlapRejected` if the reservat
 Confirmed one, and `reserve()` turns that into Unavailable. The list store keeps the promise by
 checking and appending while holding its `threading.Lock`. `python main.py --race` (list store, one
 process) now prints `Maya: Accepted R101`, `Omar: Unavailable`, "Only one guest has R7."
+
+## After (P09)
+
+16 tests + 3 contracts green. `--race` → only one guest has R7. Race tool with one and with two
+instances → one 201, one 409, one Confirmed row. Direct psql INSERT refused by
+`reservations_no_overlap`. Details in `interleaving.md`, decision in `adr-003-booking-concurrency.md`.
