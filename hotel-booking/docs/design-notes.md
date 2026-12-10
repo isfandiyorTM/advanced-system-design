@@ -359,3 +359,8 @@ The second request waited on the first one's key row (primary-key lock) until it
 answered with the same R101; one reservation. My in-memory test store did not wait — a simultaneous
 second claim would have answered with an empty id — so it now waits on a `threading.Condition`
 while the first booking is in progress, and a fourth test covers it. 23 tests + 3 contracts green.
+
+## After (P11)
+
+23 tests + 3 contracts green. A keyed booking sent three times → one reservation, same id; the
+same key on a different request → 422; two same-key requests at once → one booking. ADR-005.
