@@ -19,3 +19,7 @@ CREATE TABLE reservations (
 );
 
 INSERT INTO rooms (number, type) VALUES ('R7', 'Standard'), ('R8', 'Deluxe');
+
+-- P09 Step 1: reservation ids come from here, not from counting the rows.
+-- nextval never returns the same number twice, even to two transactions running at the same moment.
+CREATE SEQUENCE reservation_ids START 101;

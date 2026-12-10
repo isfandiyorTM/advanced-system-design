@@ -214,3 +214,34 @@ on everything runs on Docker, as the course does.
 - 14 tests (8 booking + 6 API) and `Contracts: 3 kept, 0 broken.` → 17 green.
 - 1,000 searches: 2,000 → 2 database queries; a stale result seen and fixed by invalidation;
   hot key and next bottleneck written down; ADR-002 records the cache policy.
+
+# P09 design notes
+
+## The double booking, over HTTP (Step 1)
+
+Reservation ids now come from the PostgreSQL sequence `reservation_ids` (`next_reservation_id()` in the store),
+because counting the rows was a second race: two requests that counted before either saved both got R101.
+
+App started with `HOTEL_SLOW_STEP=1` (a 1-second pause between the check and the save), fresh database,
+then `python tools/race_http.py`:
+
+```text
+Two bookings for R7, 2026-11-12 to 2026-11-14, sent at the same moment.
+
+Maya -> 201 Created   {"id":"R101","status":"Confirmed","notificationFailed":false}
+Omar -> 201 Created   {"id":"R102","status":"Confirmed","notificationFailed":false}
+
+Confirmed reservations for R7 on 12-14 Nov: 2
+DOUBLE BOOKED: the room has two confirmed reservations for the same nights.
+```
+
+```text
+  id  | room |  check_in  | check_out  |  status   
+------+------+------------+------------+-----------
+ R101 | R7   | 2026-11-12 | 2026-11-14 | Confirmed
+ R102 | R7   | 2026-11-12 | 2026-11-14 | Confirmed
+(2 rows)
+
+```
+
+The pause only makes the gap easy to hit. Without it the gap is still there, a few microseconds wide.
