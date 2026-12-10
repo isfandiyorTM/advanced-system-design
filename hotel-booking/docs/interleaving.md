@@ -50,6 +50,7 @@ row 5 (the save): Omar's check ran inside it.
 |---|---|---|
 | In-process lock | With one instance, yes. With two, **no**. | Almost nothing: one lock held for a check and an append. But it lives in one process: a second copy of the app has its own lock, and the real app (PostgreSQL store) never passes through it at all. |
 | `SELECT … FOR UPDATE` on a guard row | Yes | **The loser waited 0.90 s** at its `FOR UPDATE` for a room it was never going to get. Every booking for a room queues behind the one in front, for as long as that transaction lasts (including any email or payment call inside it). |
+| Optimistic version checking | Yes | **Nobody waited.** Both read `version = 0` without a lock; the loser's `UPDATE … WHERE version = 0` matched 0 rows, so it rolled back and **did its work a second time**. Cheap when clashes are rare (a hotel), wasteful when they are common. |
 
 **Where must a rule live if several processes must obey it?** In the one thing they all share and
 every write passes through: the database.
@@ -100,3 +101,39 @@ writes the `rooms` table of the Rooms module). Run with `python tools/guard_expe
  1.02s  Omar  refuses: Unavailable (nothing inserted)
 Confirmed reservations for R7 on 12-14 Nov: 1
 ```
+
+## Step 6: optimistic version checking
+
+The same guard row, without a lock: read the version, do the work, and claim the room with
+`UPDATE room_booking_guard SET version = version + 1 WHERE room = 'R7' AND version = <what I read>`.
+Only one such UPDATE can match; the other matches 0 rows — not an error, just a fact — and starts
+again. `python tools/guard_experiment.py optimistic`:
+
+```text
+ 0.02s  Maya  BEGIN (attempt 1)
+ 0.02s  Maya  reads version = 0   (a plain SELECT: no lock, no wait)
+ 0.02s  Maya  overlap check sees 0
+ 0.13s  Omar  BEGIN (attempt 1)
+ 0.13s  Omar  reads version = 0   (a plain SELECT: no lock, no wait)
+ 0.13s  Omar  overlap check sees 0
+ 0.13s  Omar  UPDATE ... WHERE version = 0 matched 1 row: Omar owns the claim
+ 0.13s  Omar  INSERT R102
+ 0.14s  Omar  COMMIT
+ 1.02s  Maya  UPDATE ... WHERE version = 0 matched 0 rows: somebody else booked first
+ 1.02s  Maya  ROLLBACK, then try again
+ 1.03s  Maya  BEGIN (attempt 2)
+ 1.03s  Maya  reads version = 1   (a plain SELECT: no lock, no wait)
+ 1.03s  Maya  overlap check sees 1
+ 1.03s  Maya  refuses: Unavailable (nothing inserted)
+Confirmed reservations for R7 on 12-14 Nov: 1
+```
+
+| | `FOR UPDATE` (Step 5) | Version check (Step 6) |
+|---|---|---|
+| What the read does | Takes a lock; everybody else waits | Takes nothing; nobody waits |
+| How the loser finds out | It doesn't lose — it waits, then sees the truth | Its UPDATE matches 0 rows at the end |
+| Measured cost | Loser waited 0.90 s, did its work once | Nobody waited; loser did its work twice |
+| Better when | Two guests often want the same room at once | They almost never do — a hotel |
+
+Both repairs need **every** code path that books to remember to touch the guard row. One forgotten
+path (an admin tool, a script) and the rule is gone again. That is what Step 7 fixes.
