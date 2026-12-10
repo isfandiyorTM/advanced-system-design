@@ -117,8 +117,17 @@ def run_api() -> None:
             yield BookingService(rooms, CountingReservationStore(store, stats), notifications, slow_step_seconds=slow_step)
             store.save_changes()
 
-    # Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
-    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts),
+    def drain_notifications() -> None:
+        # P10 Step 6: drain the queue before the worker stops, so a polite shutdown (Ctrl+C) owes
+        # nobody an email. Nothing here helps if the process is killed: see docs/queue-trace.md.
+        # (Called from the app's lifespan shutdown, not from a finally after uvicorn.run: uvicorn
+        # re-raises the stop signal after shutting down, and on Windows the process ends there.)
+        print("Draining the notification queue...", flush=True)
+        notifications.close(drain=True)
+        print(f"Notification worker stopped. {notifications.counts()}", flush=True)
+
+    # P09 Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
+    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications),
                 host="localhost", port=int(os.getenv("HOTEL_PORT", "5080")))
 
 

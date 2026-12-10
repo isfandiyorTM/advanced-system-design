@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import threading
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable
@@ -106,9 +106,18 @@ def to_http(result: BookingResult) -> JSONResponse:
 
 
 def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache: AvailabilityCache,
-               queue_counts: Callable[[], NotificationCounts] | None = None) -> FastAPI:
+               queue_counts: Callable[[], NotificationCounts] | None = None,
+               on_shutdown: Callable[[], None] | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        # P10 Step 6: runs inside the server's own graceful shutdown (Ctrl+C), before the process
+        # ends - the wiring uses it to drain the notification queue.
+        if on_shutdown is not None:
+            on_shutdown()
+
     # docs/openapi.yaml is the contract, so FastAPI must not publish one of its own.
-    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
 
     @app.exception_handler(RequestValidationError)
     def not_json(request, error) -> JSONResponse:

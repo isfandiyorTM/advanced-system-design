@@ -95,3 +95,47 @@ too slow for the real load: either raise the capacity / add workers, or fix the 
 Tests (`NotificationQueueTests`): a booking does not wait for a slow confirmation; a burst bigger
 than the bound is refused and counted (asserting the invariants, not an exact split); a drained
 shutdown finishes everything it accepted. 19 tests + 3 contracts green.
+
+## What stopping the app does
+
+**Polite stop (Ctrl+C / Ctrl+Break) right after a burst** — the app's lifespan shutdown hook calls
+`close(drain=True)`: the worker finishes every queued email before the process ends.
+
+```text
+{"searches":0,"databaseQueries":90,"cacheHits":0,"cacheMisses":0,"notificationsAccepted":11,"notificationsRejected":19,"notificationsCompleted":0,"notificationsQueued":10}
+--- stopped (polite) in 11.0 s; the app printed at the end:
+INFO:     Shutting down
+Draining the notification queue...
+Notification worker stopped. NotificationCounts(accepted=11, rejected=19, completed=11, queued=0)
+```
+
+The stop took 11 s (10 queued emails at 1 s each, plus the one in flight) and ended with
+accepted 11 = completed 11, queued 0.
+
+My first version put the drain in a `finally:` after `uvicorn.run(...)`, as the course does. Tested,
+it **never ran**: uvicorn 0.54 re-raises the stop signal after its own shutdown, and on Windows the
+process ended right there, with 10 emails still queued. FastAPI's lifespan shutdown runs *inside*
+uvicorn's graceful shutdown, so that is where the drain lives now.
+
+**Killed process (`Stop-Process -Force`, like `kill -9` or a power cut) right after a burst:**
+
+```text
+{"searches":0,"databaseQueries":90,"cacheHits":0,"cacheMisses":0,"notificationsAccepted":11,"notificationsRejected":19,"notificationsCompleted":0,"notificationsQueued":10}
+--- stopped (kill) in 0.0 s; the app printed at the end:
+(nothing - the process was killed)
+```
+
+Nothing ran. The 10 queued confirmations were only in the process's memory, so they are gone —
+and because the counters were in memory too, nothing even records that they existed.
+
+## What this design still loses
+
+- **A killed or crashed process loses every queued email.** The queue lives in memory; the
+  reservations are safe in PostgreSQL, but the promise to email those guests is not written
+  anywhere. A drain only helps a polite shutdown.
+- **Refused emails (the bound) are counted but never sent.** The guest has the room but no
+  confirmation unless someone resends.
+- **A send that throws is lost** (counted as accepted, never completed).
+- **The fix is a transactional outbox:** write "send a confirmation for R101" as a row in
+  PostgreSQL *in the same transaction* as the reservation, and let a worker read and send from that
+  table. Then a crash loses nothing: the job is on disk until it is done (P12c / P17).
