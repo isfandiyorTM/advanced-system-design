@@ -200,3 +200,11 @@ is still checked by BookingService — P09 moves it into the database.
 `CountingReservationStore` wraps the real store and adds 1 for every call — the decorator idea from
 P04, so BookingService does not change. Each search asks the store once per room, so 1,000 searches
 = 2,000 database queries with our 2 rooms (it would be 40,000 with the 40 rooms of `capacity.md`).
+
+## Re-checked on Docker (10 December 2026)
+
+Docker Desktop is installed now (engine 29.10.1, WSL 2). `docker compose up -d` started the
+`postgres:18` container with `db/init.sql`: rooms R7 and R8. I ran `docs/api-check.md` again on
+it: the same 200, 201, 409, 400, 200, 204, 404, then 201 R102, and after a restart R7 is still
+booked; the table holds R101 Cancelled and R102 Confirmed — identical to the local run. From now
+on everything runs on Docker, as the course does.
