@@ -51,6 +51,7 @@ row 5 (the save): Omar's check ran inside it.
 | In-process lock | With one instance, yes. With two, **no**. | Almost nothing: one lock held for a check and an append. But it lives in one process: a second copy of the app has its own lock, and the real app (PostgreSQL store) never passes through it at all. |
 | `SELECT … FOR UPDATE` on a guard row | Yes | **The loser waited 0.90 s** at its `FOR UPDATE` for a room it was never going to get. Every booking for a room queues behind the one in front, for as long as that transaction lasts (including any email or payment call inside it). |
 | Optimistic version checking | Yes | **Nobody waited.** Both read `version = 0` without a lock; the loser's `UPDATE … WHERE version = 0` matched 0 rows, so it rolled back and **did its work a second time**. Cheap when clashes are rare (a hotel), wasteful when they are common. |
+| Exclusion constraint (`reservations_no_overlap`) | **Yes — for every writer**, even a direct psql INSERT | Only covers a rule that fits inside one table; the refusal arrives as a constraint violation the app must turn into a readable 409; and it **would not switch on** until the double booking already in the table was cleaned up. |
 
 **Where must a rule live if several processes must obey it?** In the one thing they all share and
 every write passes through: the database.
@@ -137,3 +138,56 @@ Confirmed reservations for R7 on 12-14 Nov: 1
 
 Both repairs need **every** code path that books to remember to touch the guard row. One forgotten
 path (an admin tool, a script) and the rule is gone again. That is what Step 7 fixes.
+
+## Step 7: teach the database the rule
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- lets one GiST index hold "room =" next to "dates &&"
+ALTER TABLE reservations ADD CONSTRAINT reservations_no_overlap
+    EXCLUDE USING gist (room WITH =, daterange(check_in, check_out, '[)') WITH &&)
+    WHERE (status = 'Confirmed');
+```
+
+**It would not switch on over the dirty data** Step 4 had left (two Confirmed R7 rows):
+
+```text
+ERROR:  could not create exclusion constraint "reservations_no_overlap"
+DETAIL:  Key (room, daterange(check_in, check_out, '[)'::text))=(R7, [2026-11-12,2026-11-14)) conflicts with key (room, daterange(check_in, check_out, '[)'::text))=(R7, [2026-11-12,2026-11-14)).
+```
+
+I cancelled R102 (`UPDATE reservations SET status = 'Cancelled' WHERE id = 'R102';` — a real hotel
+would have to phone one of the two guests), and the same ALTER TABLE then printed `ALTER TABLE`.
+
+**No code path can get round it** — a direct INSERT typed into psql, not through the app:
+
+```text
+ERROR:  conflicting key value violates exclusion constraint "reservations_no_overlap"
+DETAIL:  Key (room, daterange(check_in, check_out, '[)'::text))=(R7, [2026-11-13,2026-11-15)) conflicts with existing key (room, daterange(check_in, check_out, '[)'::text))=(R7, [2026-11-12,2026-11-14)).
+```
+
+**The race, repaired**, on a fresh database built from the new `db/init.sql`, two instances:
+
+```text
+Two bookings for R7, 2026-11-12 to 2026-11-14, sent at the same moment.
+Maya -> http://localhost:5080   Omar -> http://localhost:5081
+
+Maya -> 201 Created   {"id":"R101","status":"Confirmed","notificationFailed":false}
+Omar -> 409 Conflict  {"title":"Unavailable","status":409,"detail":"The room is booked for at least one night of this stay."}
+
+Confirmed reservations for R7 on 12-14 Nov: 1
+CORRECT: one booking was accepted and one was refused.
+```
+
+```text
+  id  | room |  check_in  | check_out  |  status   
+------+------+------------+------------+-----------
+ R101 | R7   | 2026-11-12 | 2026-11-14 | Confirmed
+(1 row)
+
+```
+
+The pre-check in `reserve()` stays: it answers the ordinary case with a readable 409. The constraint
+is what makes the rule true when two requests check at the same moment. The PostgreSQL store
+recognises this one violation by its constraint name and raises `OverlapRejected` (inside a
+SAVEPOINT, so the request's transaction is not poisoned); any other database error is re-raised,
+because answering "room taken" to a duplicate id would hide a real bug.
