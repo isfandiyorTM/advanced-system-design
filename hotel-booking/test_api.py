@@ -176,5 +176,26 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(1, store.count_confirmed(R7, stay))
 
 
+
+class SafeRetryTests(unittest.TestCase):
+    """P11: a booking that is sent twice is made once."""
+
+    @staticmethod
+    def _book(client: TestClient, key: str, body: dict):
+        """A POST carrying an Idempotency-Key header, as a retry would send it."""
+        return client.post("/reservations", json=body, headers={"Idempotency-Key": key})
+
+    def test_the_same_key_twice_makes_one_booking_and_returns_the_same_id(self) -> None:
+        app, store = new_app()
+        client = TestClient(app)
+
+        first = self._book(client, "k-7f3a", MAYA)
+        retry = self._book(client, "k-7f3a", MAYA)
+
+        self.assertEqual(201, first.status_code)
+        self.assertEqual(201, retry.status_code)
+        self.assertEqual(first.content, retry.content)
+        self.assertEqual(1, store.count(), "the retry did not book again")
+
 if __name__ == "__main__":
     unittest.main()

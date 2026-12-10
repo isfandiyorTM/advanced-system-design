@@ -287,3 +287,15 @@ the only shared state is the queue itself.
 
 19 tests + 3 contracts green. Bookings answer in milliseconds with a 1-second mail server; a burst is
 bounded (30 bookings → 11 emails accepted, 19 refused and counted); a polite stop drains the queue.
+
+# P11 design notes
+
+## The bug (Step 1)
+
+A client cannot tell a lost request from a lost reply: after a timeout it does not know whether
+the booking happened. If it retries, today's app answers the retry with **409 Unavailable — for
+the guest's own room** (I saw this for real in P08 when Redis was stopped: Omar's booking was saved,
+his reply never came, and his retry got 409). The new test
+`test_the_same_key_twice_makes_one_booking_and_returns_the_same_id` sends the same booking twice
+with `Idempotency-Key: k-7f3a` and asserts two identical 201s and one reservation. Today it fails:
+`AssertionError: 201 != 409`.
