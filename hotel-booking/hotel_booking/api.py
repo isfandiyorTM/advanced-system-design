@@ -18,6 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from hotel_booking.api_cache import AvailabilityCache
+from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadFrom, ReadWork
 from hotel_booking.notifications import NotificationCounts
 from hotel_booking.reservations import (BookingResult, BookingService, DateRange, Guest, IdempotencyStore, Reservation,
                                         ReservationStore)
@@ -115,7 +116,20 @@ def to_http(result: BookingResult) -> JSONResponse:
 
 def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache: AvailabilityCache,
                queue_counts: Callable[[], NotificationCounts] | None = None,
-               on_shutdown: Callable[[], None] | None = None) -> FastAPI:
+               on_shutdown: Callable[[], None] | None = None,
+               reads: ReadWork | None = None) -> FastAPI:
+    if reads is None:
+        # No replica wired (the tests before P12): every read is answered by the primary.
+        def reads(wanted: ReadFrom, work: Callable[[BookingService], Any]) -> ReadAnswer:
+            with unit_of_work() as (service, _):
+                return ReadAnswer(work(service), ReadFrom.PRIMARY)
+
+    def answered(answer: ReadAnswer) -> Response:
+        """The read's answer, with a header saying which database gave it."""
+        response = answer.result
+        response.headers[READ_FROM_HEADER] = answer.read_from.value
+        return response
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
@@ -165,8 +179,8 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
             free = [room for room in rooms if room.number in numbers]
         else:
             stats.add("cacheMisses")
-            with unit_of_work() as (service, _):
-                free = service.find_free_rooms(stay)
+            # P12: the search may be a moment old, so a cache miss reads the replica.
+            free = reads(ReadFrom.REPLICA, lambda service: service.find_free_rooms(stay)).result
             cache.set(key, ",".join(sorted(room.number for room in free)))
         # Cursor pagination (L04): the rooms after the last one the client has seen, in text order.
         rest = sorted((room for room in free if room.number > after), key=lambda room: room.number)
@@ -215,6 +229,19 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
         if result.outcome == "Accepted":
             cache.invalidate()  # after the unit of work: the booking is saved in PostgreSQL
         return to_http(result)
+
+    # P12: one reservation - the guest's booking page. It reads the replica.
+    @app.get("/reservations/{reservation_id}")
+    def read_reservation(reservation_id: str) -> Response:
+        def find(service: BookingService) -> JSONResponse:
+            found = service.find_reservation(reservation_id)
+            if found is None:
+                return problem(404, "NotFound", f"There is no reservation {reservation_id}.")
+            return JSONResponse({"id": found.id, "room": found.room.number,
+                                 "checkIn": found.stay.check_in.isoformat(),
+                                 "checkOut": found.stay.check_out.isoformat(), "status": found.status.value})
+
+        return answered(reads(ReadFrom.REPLICA, find))
 
     @app.delete("/reservations/{reservation_id}")
     def cancel(reservation_id: str) -> Response:

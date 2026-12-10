@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from hotel_booking.api import CountingReservationStore, Stats, create_app
 from hotel_booking.api_cache import AvailabilityCache
+from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadFrom
 from hotel_booking.api_retry import with_backoff
 from hotel_booking.notifications.internal import EmailNotificationSender
 from hotel_booking.reservations import BookingService, DateRange, Guest, InMemoryIdempotencyStore, OverlapRejected, Reservation
@@ -43,10 +44,16 @@ class InMemoryKeyValueStore:
         self._values[key] = str(int(self._values.get(key, "0")) + 1)
 
 
-def new_app(slow_step_seconds: float = 0):
-    """The web app with the in-memory store and cache, and the store itself so a test can count."""
+def new_app(slow_step_seconds: float = 0, replica_is_behind: bool = False):
+    """The web app with the in-memory store and cache, and the store itself so a test can count.
+
+    P12: replica_is_behind gives the app a replica that never receives a write - a replica whose
+    replay is paused, as Step 3 pauses the real one. Otherwise the replica is the primary's own
+    store: a replica that is never behind, which is what every test before P12 assumes.
+    """
     stats = Stats()
     store = InMemoryReservationStore()
+    replica = InMemoryReservationStore() if replica_is_behind else store
     service = BookingService([R7, R8], CountingReservationStore(store, stats), EmailNotificationSender(),
                              slow_step_seconds=slow_step_seconds)
 
@@ -56,7 +63,26 @@ def new_app(slow_step_seconds: float = 0):
     def unit_of_work():
         yield service, keys
 
-    return create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore())), store
+    def reads(wanted, work):
+        # A list in memory always answers, so the database asked for is the one that answered.
+        source = store if wanted == ReadFrom.PRIMARY else replica
+        return ReadAnswer(work(BookingService([R7, R8], CountingReservationStore(source, stats),
+                                              EmailNotificationSender())), wanted)
+
+    return create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore()),
+                      reads=reads), store
+
+
+def read(client: TestClient, path: str, after=None):
+    """A GET that sends back the cookie an earlier answer set, the way a browser would.
+    The jar is emptied first, so the only cookie this GET carries is the one taken from `after`."""
+    client.cookies.clear()
+    cookie = after.headers.get("set-cookie") if after is not None else None
+    return client.get(path, headers={"Cookie": cookie.split(";")[0]} if cookie else {})
+
+
+def answered_by(response) -> str:
+    return response.headers[READ_FROM_HEADER]
 
 
 def new_client() -> TestClient:
@@ -268,6 +294,30 @@ class SafeRetryTests(unittest.TestCase):
 
         self.assertEqual(3, attempts, "ends at 300, 700, 1200; at 1200 the 400 ms wait would pass 1000 ms")
         self.assertEqual(300, slept, "100 + 200, and then it stopped")
+
+
+class ReadReplicaTests(unittest.TestCase):
+    """P12: the booking page reads the replica - except for a guest who has just written."""
+
+    def test_a_booking_can_be_read_back(self) -> None:
+        client = TestClient(new_app()[0])
+        client.post("/reservations", json=MAYA)
+
+        page = read(client, "/reservations/R101")
+        self.assertEqual(200, page.status_code)
+        self.assertEqual({"id": "R101", "room": "R7", "checkIn": "2026-11-12", "checkOut": "2026-11-14",
+                          "status": "Confirmed"}, page.json())
+        self.assertEqual(404, read(client, "/reservations/R999").status_code)
+
+    def test_a_guest_sees_her_own_booking_while_the_replica_is_behind(self) -> None:
+        client = TestClient(new_app(replica_is_behind=True)[0])
+        booked = client.post("/reservations", json=MAYA)
+
+        page = read(client, "/reservations/R101", after=booked)
+
+        self.assertEqual(200, page.status_code, "in Step 3 this is 404: the replica does not have it yet")
+        self.assertEqual("primary", answered_by(page))
+
 
 if __name__ == "__main__":
     unittest.main()

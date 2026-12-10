@@ -388,3 +388,31 @@ replication slot `replica`, so the primary keeps changes a stopped replica has n
 
 ERROR:  cannot execute INSERT in a read-only transaction
 ```
+
+## The empty refresh (Step 3)
+
+`GET /reservations/{id}` (the booking page) and the search's cache miss now read the replica
+(`HOTEL_REPLICA_PORT`, 5433), with `Hotel-Read-From` saying which database answered; if the replica
+cannot be reached the read falls back to the primary. With the replica's replay paused:
+
+```text
+> pause the replica's replay
+
+> book Maya R7
+HTTP/1.1 201 Created
+{"id":"R101","status":"Confirmed","notificationFailed":false}
+> her refresh
+HTTP/1.1 404 Not Found
+hotel-read-from: replica
+{"title":"NotFound","status":404,"detail":"There is no reservation R101."}
+> resume the replica
+
+HTTP/1.1 200 OK
+hotel-read-from: replica
+{"id":"R101","room":"R7","checkIn":"2026-11-12","checkOut":"2026-11-14","status":"Confirmed"}
+```
+
+**Why the refresh said 404 when the booking existed:** the booking was written to the primary and
+committed; the replica had not applied that change yet (its replay was paused — normally it is
+milliseconds behind, see `replica-lag.md`), and the page read the replica. The test
+`test_a_guest_sees_her_own_booking_while_the_replica_is_behind` fails the same way (404) — Step 4 fixes it.

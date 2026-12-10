@@ -19,11 +19,13 @@ from datetime import date
 
 import uvicorn
 from redis import Redis
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from hotel_booking.api import CountingReservationStore, Stats, create_app
 from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
+from hotel_booking.api_reads import ReadAnswer, ReadFrom
 
 from hotel_booking.notifications.internal import EmailNotificationSender, QueuedNotificationSender
 from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest
@@ -93,6 +95,8 @@ def run_api() -> None:
     # The wiring for the web app: PostgreSQL and Redis from docker-compose.yml
     # (HOTEL_DB_PORT and HOTEL_REDIS_PORT only if 5432 or 6379 is taken).
     engine = create_engine(f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_DB_PORT', '5432')}/hotel")
+    # P12: the same tables on the replica, through a second engine: one engine is one database.
+    replica = create_engine(f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_REPLICA_PORT', '5433')}/hotel")
     rooms = PostgresRoomCatalog(engine).all()
     # P10: HOTEL_EMAIL_SECONDS makes the sender as slow as a real mail server.
     # The queue is what keeps that slowness out of the request.
@@ -121,6 +125,23 @@ def run_api() -> None:
                                  slow_step_seconds=slow_step), keys
             store.save_changes()
 
+    # P12: one read, on the database the API asked for. Nothing is committed: a read changes nothing.
+    # If the replica fails to answer - stopped, restarting, refusing connections - the read is asked
+    # again on the primary, which always has the answer, and Hotel-Read-From says so.
+    def reads(wanted: ReadFrom, work):
+        if wanted == ReadFrom.REPLICA:
+            try:
+                return ReadAnswer(read_on(replica, work), ReadFrom.REPLICA)
+            except OperationalError as error:
+                print(f"The replica did not answer ({' '.join(str(error.orig).split())}); reading from the primary.")
+        return ReadAnswer(read_on(engine, work), ReadFrom.PRIMARY)
+
+    def read_on(database: Engine, work):
+        # Closing the session ends the read's implicit transaction without saving anything.
+        with Session(database) as session:
+            store = PostgresReservationStore(session, rooms)
+            return work(BookingService(rooms, CountingReservationStore(store, stats), notifications))
+
     def drain_notifications() -> None:
         # P10 Step 6: drain the queue before the worker stops, so a polite shutdown (Ctrl+C) owes
         # nobody an email. Nothing here helps if the process is killed: see docs/queue-trace.md.
@@ -131,7 +152,7 @@ def run_api() -> None:
         print(f"Notification worker stopped. {notifications.counts()}", flush=True)
 
     # P09 Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
-    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications),
+    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications, reads),
                 host="localhost", port=int(os.getenv("HOTEL_PORT", "5080")))
 
 
