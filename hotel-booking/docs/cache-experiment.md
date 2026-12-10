@@ -74,3 +74,23 @@ ever missed, a wrong copy lives at most 30 s.
 Tests: two new API tests — the second search is a cache hit (`/stats` = 2 searches, 2 queries,
 1 hit, 1 miss), and a booking and a cancel each make the next search fresh. With the invalidate
 line removed from POST, the second test failed; put back, all green: 14 tests + 3 contracts.
+
+## Hot key and the next bottleneck (Step 7)
+
+`python tools/measure.py 2026-12-31 2027-01-02` → 1,000 searches, 2 database queries, 999 hits,
+1 miss (1.8 ms average, 4.3 ms p95).
+
+- **Hot key:** at New Year everyone searches 31 Dec–2 Jan, so one key,
+  `availability:v{version}:2026-12-31:2027-01-02`, answers almost every search. Even with Redis on
+  several servers, one key lives on one of them, so that server does most of the work.
+- **Every booking throws the copy away:** Nora booked R8 for New Year (201 R102, request body
+  `docs/requests/nora-r8-new-year.json`); the version went from 1 to 2, the next search missed and
+  stored `availability:v2:2026-12-31:2027-01-02` (only R7 free) next to the old `…v1…` copy.
+  `KEYS` 32 s later: only `availability:version` left — the TTL cleaned up the old copies.
+  In a busy sale every booking empties the cache, so the hit rate falls.
+- **The bottleneck moved:** searches now cost Redis, not PostgreSQL. What is left for PostgreSQL is
+  mostly `POST /reservations` — 3 questions per booking (has_overlap, count, save), and they must be
+  exact. Two bookings for R7 at the same moment can still both pass the check (the P03 race):
+  that is the next bottleneck, and P09 fixes it in PostgreSQL.
+- Possible fixes for the hot key, later: a very short copy inside each app instance, or several
+  copies of the key.
