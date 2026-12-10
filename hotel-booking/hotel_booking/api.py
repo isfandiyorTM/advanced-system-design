@@ -197,9 +197,13 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
                 # No Idempotency-Key header: exactly the P10 behaviour (backwards compatible).
                 result = service.reserve(guest, room, stay)
             else:
-                # 1. Claim the key, in the same transaction as the booking.
-                keys.claim(idempotency_key, request_hash)
-                # 2. Do the booking exactly as before.
+                # 1. Claim the key, in the same transaction as the booking. The database decides who was first.
+                claim = keys.claim(idempotency_key, request_hash)
+                if not claim.claimed:
+                    # Seen before: this is a retry. Do not book again - answer with the first booking.
+                    return JSONResponse({"id": claim.stored_reservation_id, "status": "Confirmed",
+                                         "notificationFailed": False}, 201)
+                # 2. A new key: do the booking exactly as before.
                 result = service.reserve(guest, room, stay)
                 if result.outcome == "Accepted" and result.reservation_id is not None:
                     keys.complete(idempotency_key, result.reservation_id)  # 3. the key answers for it

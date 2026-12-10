@@ -309,3 +309,18 @@ the key row, then commits. A refused booking releases its key. Both stores share
 crash midway leaves neither the key nor the booking. On PostgreSQL the first request gave 201 R101
 and wrote `k-7f3a → R101`; the repeat now fails on the primary key (`UniqueViolation`, 500)
 instead of booking — Step 4 turns that into an answer.
+
+## Answer the retry (Step 4)
+
+The duplicate-key error (SQLSTATE `23505`, and nothing broader) is now the signal "this is a
+retry": the store rolls back to its savepoint, reads the stored `request_hash` and
+`reservation_id`, and the endpoint answers 201 with the first booking instead of booking again.
+The Step 1 test passes. On PostgreSQL, the same keyed request three times:
+
+```text
+{"id":"R101","status":"Confirmed","notificationFailed":false}  [201]
+{"id":"R101","status":"Confirmed","notificationFailed":false}  [201]
+{"id":"R101","status":"Confirmed","notificationFailed":false}  [201]
+```
+
+One row in `reservations` (R101). Without a key the old behaviour stays: 409.

@@ -15,6 +15,8 @@ from hotel_booking.rooms import Room
 # The name of the exclusion constraint in db/init.sql. The store recognises this one violation
 # and turns it into OverlapRejected; any other IntegrityError is a real fault and is re-raised.
 NO_OVERLAP_CONSTRAINT = "reservations_no_overlap"
+# P11: the SQLSTATE of a unique / primary-key violation - a repeated idempotency key.
+UNIQUE_VIOLATION = "23505"
 
 
 class InMemoryReservationStore:
@@ -82,8 +84,20 @@ class PostgresIdempotencyStore:
         self._session = session
 
     def claim(self, key: str, request_hash: str) -> KeyClaim:
-        self._session.add(IdempotencyKeyRow(key=key, request_hash=request_hash))
-        self._session.flush()  # INSERT now: the primary key answers here
+        try:
+            # A SAVEPOINT, as in PostgresReservationStore.save: in PostgreSQL a failed statement
+            # poisons the whole transaction, so without it the SELECT below could not run.
+            with self._session.begin_nested():
+                self._session.add(IdempotencyKeyRow(key=key, request_hash=request_hash))
+                self._session.flush()  # INSERT now: the primary key answers here
+        except IntegrityError as error:
+            if getattr(error.orig, "sqlstate", None) != UNIQUE_VIOLATION:
+                raise  # anything else is a real fault, not a retry
+            # Seen before. Rolling back to the savepoint has already forgotten the refused row.
+            stored = self._session.execute(
+                select(IdempotencyKeyRow.request_hash, IdempotencyKeyRow.reservation_id)
+                .where(IdempotencyKeyRow.key == key)).one()
+            return KeyClaim(False, stored.request_hash, stored.reservation_id)
         return KeyClaim(True)
 
     def complete(self, key: str, reservation_id: str) -> None:
