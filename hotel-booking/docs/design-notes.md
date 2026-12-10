@@ -299,3 +299,13 @@ his reply never came, and his retry got 409). The new test
 `test_the_same_key_twice_makes_one_booking_and_returns_the_same_id` sends the same booking twice
 with `Idempotency-Key: k-7f3a` and asserts two identical 201s and one reservation. Today it fails:
 `AssertionError: 201 != 409`.
+
+## Claim the key with the booking (Step 3)
+
+`POST /reservations` reads the optional `Idempotency-Key` header (no header = exactly P10). With a
+key, the unit of work — one session, one transaction — first INSERTs the key with the request hash
+(`md5("guestName|guestEmail|room|checkIn|checkOut")`), then books, then stores the reservation id on
+the key row, then commits. A refused booking releases its key. Both stores share the session, so a
+crash midway leaves neither the key nor the booking. On PostgreSQL the first request gave 201 R101
+and wrote `k-7f3a → R101`; the repeat now fails on the primary key (`UniqueViolation`, 500)
+instead of booking — Step 4 turns that into an answer.

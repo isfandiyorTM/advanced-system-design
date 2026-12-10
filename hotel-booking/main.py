@@ -27,7 +27,7 @@ from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
 
 from hotel_booking.notifications.internal import EmailNotificationSender, QueuedNotificationSender
 from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest
-from hotel_booking.reservations.internal import InMemoryReservationStore, PostgresReservationStore
+from hotel_booking.reservations.internal import InMemoryReservationStore, PostgresIdempotencyStore, PostgresReservationStore
 from hotel_booking.rooms import Room
 from hotel_booking.rooms.internal import InMemoryRoomCatalog, PostgresRoomCatalog
 
@@ -111,10 +111,14 @@ def run_api() -> None:
 
     @contextmanager
     def unit_of_work():
-        # One request: a fresh store over its own session, counted for GET /stats; save what changed at the end.
+        # One request = one transaction, shared by the reservations and the idempotency keys (P11):
+        # a fresh store over its own session, counted for GET /stats; save what changed and commit
+        # at the end. If the request fails midway, closing the session rolls back both.
         with Session(engine) as session:
             store = PostgresReservationStore(session, rooms)
-            yield BookingService(rooms, CountingReservationStore(store, stats), notifications, slow_step_seconds=slow_step)
+            keys = PostgresIdempotencyStore(session)
+            yield BookingService(rooms, CountingReservationStore(store, stats), notifications,
+                                 slow_step_seconds=slow_step), keys
             store.save_changes()
 
     def drain_notifications() -> None:

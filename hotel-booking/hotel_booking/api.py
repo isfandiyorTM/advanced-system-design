@@ -5,6 +5,7 @@ which store the endpoints use, through unit_of_work.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
 from contextlib import AbstractContextManager, asynccontextmanager
@@ -12,18 +13,20 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import Body, FastAPI
+from fastapi import Body, FastAPI, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from hotel_booking.api_cache import AvailabilityCache
 from hotel_booking.notifications import NotificationCounts
-from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest, Reservation, ReservationStore
+from hotel_booking.reservations import (BookingResult, BookingService, DateRange, Guest, IdempotencyStore, Reservation,
+                                        ReservationStore)
 from hotel_booking.rooms import Room
 
-# One request's work: "with unit_of_work() as service:" gives the endpoint a BookingService,
-# and whatever changed is saved when the with-block ends.
-UnitOfWork = Callable[[], AbstractContextManager[BookingService]]
+# One request's work: "with unit_of_work() as (service, keys):" gives the endpoint a BookingService
+# and the idempotency-key store (P11), both on ONE database transaction; whatever changed is saved
+# when the with-block ends, and an exception inside it rolls everything back.
+UnitOfWork = Callable[[], AbstractContextManager[tuple[BookingService, IdempotencyStore]]]
 
 FIELDS = ("guestName", "guestEmail", "room", "checkIn", "checkOut")
 BODY_DETAIL = "The body must be JSON with guestName, guestEmail, room, checkIn and checkOut."
@@ -95,6 +98,11 @@ def parse_date(text: Any) -> date | None:
         return None
 
 
+def hash_request(*fields: str) -> str:
+    """P11: what makes two requests "the same request": md5 of guestName|guestEmail|room|checkIn|checkOut."""
+    return hashlib.md5("|".join(fields).encode()).hexdigest()
+
+
 def to_http(result: BookingResult) -> JSONResponse:
     """Turns a booking answer into an HTTP status code and a JSON body (L04)."""
     if result.outcome == "Accepted":
@@ -157,7 +165,7 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
             free = [room for room in rooms if room.number in numbers]
         else:
             stats.add("cacheMisses")
-            with unit_of_work() as service:
+            with unit_of_work() as (service, _):
                 free = service.find_free_rooms(stay)
             cache.set(key, ",".join(sorted(room.number for room in free)))
         # Cursor pagination (L04): the rooms after the last one the client has seen, in text order.
@@ -170,7 +178,8 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
         })
 
     @app.post("/reservations")
-    def reserve(body: Any = Body(None)) -> JSONResponse:
+    def reserve(body: Any = Body(None),
+                idempotency_key: str | None = Header(None, alias="Idempotency-Key")) -> Response:
         if not isinstance(body, dict) or not all(isinstance(body.get(field), str) and body[field] for field in FIELDS):
             return problem(400, "InvalidRequest", BODY_DETAIL)
         check_in, check_out = parse_date(body["checkIn"]), parse_date(body["checkOut"])
@@ -180,15 +189,29 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
         if room is None:
             return problem(400, "UnknownRoom", f"There is no room {body['room']}.")
 
-        with unit_of_work() as service:
-            result = service.reserve(Guest(body["guestName"], body["guestEmail"]), room, DateRange(check_in, check_out))
+        guest, stay = Guest(body["guestName"], body["guestEmail"]), DateRange(check_in, check_out)
+        request_hash = hash_request(*(body[field] for field in FIELDS))
+
+        with unit_of_work() as (service, keys):
+            if idempotency_key is None:
+                # No Idempotency-Key header: exactly the P10 behaviour (backwards compatible).
+                result = service.reserve(guest, room, stay)
+            else:
+                # 1. Claim the key, in the same transaction as the booking.
+                keys.claim(idempotency_key, request_hash)
+                # 2. Do the booking exactly as before.
+                result = service.reserve(guest, room, stay)
+                if result.outcome == "Accepted" and result.reservation_id is not None:
+                    keys.complete(idempotency_key, result.reservation_id)  # 3. the key answers for it
+                else:
+                    keys.release(idempotency_key)  # refused: let a later attempt try again
         if result.outcome == "Accepted":
             cache.invalidate()  # after the unit of work: the booking is saved in PostgreSQL
         return to_http(result)
 
     @app.delete("/reservations/{reservation_id}")
     def cancel(reservation_id: str) -> Response:
-        with unit_of_work() as service:
+        with unit_of_work() as (service, _):
             cancelled = service.cancel(reservation_id)
         if not cancelled:
             return problem(404, "NotFound", f"There is no confirmed reservation {reservation_id}.")

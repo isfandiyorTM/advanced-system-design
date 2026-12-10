@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from hotel_booking.api import CountingReservationStore, Stats, create_app
 from hotel_booking.api_cache import AvailabilityCache
 from hotel_booking.notifications.internal import EmailNotificationSender
-from hotel_booking.reservations import BookingService, DateRange, Guest, OverlapRejected, Reservation
+from hotel_booking.reservations import BookingService, DateRange, Guest, InMemoryIdempotencyStore, OverlapRejected, Reservation
 from hotel_booking.reservations.internal import InMemoryReservationStore
 from hotel_booking.rooms import Room
 
@@ -49,9 +49,11 @@ def new_app(slow_step_seconds: float = 0):
     service = BookingService([R7, R8], CountingReservationStore(store, stats), EmailNotificationSender(),
                              slow_step_seconds=slow_step_seconds)
 
+    keys = InMemoryIdempotencyStore()  # one store for the whole test, as one table serves a whole run
+
     @contextmanager
     def unit_of_work():
-        yield service
+        yield service, keys
 
     return create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore())), store
 
@@ -61,9 +63,11 @@ def new_client() -> TestClient:
     stats = Stats()
     service = BookingService([R7, R8], CountingReservationStore(InMemoryReservationStore(), stats), EmailNotificationSender())
 
+    keys = InMemoryIdempotencyStore()
+
     @contextmanager
     def unit_of_work():
-        yield service  # a list in memory has nothing to save at the end of a request
+        yield service, keys  # a list in memory has nothing to save at the end of a request
 
     return TestClient(create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore())))
 

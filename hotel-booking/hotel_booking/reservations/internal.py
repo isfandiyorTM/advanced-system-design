@@ -9,6 +9,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from hotel_booking.reservations.booking import OverlapRejected
 from hotel_booking.reservations.domain import DateRange, Guest, Reservation
+from hotel_booking.reservations.idempotency import KeyClaim
 from hotel_booking.rooms import Room
 
 # The name of the exclusion constraint in db/init.sql. The store recognises this one violation
@@ -63,6 +64,39 @@ class ReservationRow(ReservationsTables):
     check_in: Mapped[date]
     check_out: Mapped[date]
     status: Mapped[str]
+
+
+class IdempotencyKeyRow(ReservationsTables):
+    """One row of the idempotency_keys table in db/init.sql (P11)."""
+    __tablename__ = "idempotency_keys"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    request_hash: Mapped[str]
+    reservation_id: Mapped[str | None]
+
+
+class PostgresIdempotencyStore:
+    """Keeps idempotency keys in PostgreSQL, on the SAME session as PostgresReservationStore - which
+    is what puts the key and the booking in one transaction."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def claim(self, key: str, request_hash: str) -> KeyClaim:
+        self._session.add(IdempotencyKeyRow(key=key, request_hash=request_hash))
+        self._session.flush()  # INSERT now: the primary key answers here
+        return KeyClaim(True)
+
+    def complete(self, key: str, reservation_id: str) -> None:
+        row = self._session.get(IdempotencyKeyRow, key)
+        row.reservation_id = reservation_id
+        self._session.flush()
+
+    def release(self, key: str) -> None:
+        row = self._session.get(IdempotencyKeyRow, key)
+        if row is None:
+            return
+        self._session.delete(row)
+        self._session.flush()
 
 
 class PostgresReservationStore:
