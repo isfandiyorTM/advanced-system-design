@@ -364,3 +364,27 @@ while the first booking is in progress, and a fourth test covers it. 23 tests + 
 
 23 tests + 3 contracts green. A keyed booking sent three times → one reservation, same id; the
 same key on a different request → 422; two same-key requests at once → one booking. ADR-005.
+
+# P12 design notes
+
+## The replica (Step 1)
+
+`docker-compose.yml` gains `replica`: a second `postgres:18` on port 5433 that, on its first start,
+copies the whole database with `pg_basebackup` and then follows every change the primary streams.
+`db/pg_hba.conf` lets it in (`host replication hotel all scram-sha-256`); `db/init.sql` creates the
+replication slot `replica`, so the primary keeps changes a stopped replica has not received yet
+(at most 1 GB, `max_slot_wal_keep_size`). The three checks:
+
+```text
+ client_addr |   state   | sync_state 
+-------------+-----------+------------
+ 172.18.0.4  | streaming | async
+(1 row)
+
+ pg_is_in_recovery 
+-------------------
+ t
+(1 row)
+
+ERROR:  cannot execute INSERT in a read-only transaction
+```
