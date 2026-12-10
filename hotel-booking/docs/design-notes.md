@@ -245,3 +245,10 @@ DOUBLE BOOKED: the room has two confirmed reservations for the same nights.
 ```
 
 The pause only makes the gap easy to hit. Without it the gap is still there, a few microseconds wide.
+
+## A lock inside the app (Step 3)
+
+The store contract now promises: `save` raises `OverlapRejected` if the reservation would overlap a
+Confirmed one, and `reserve()` turns that into Unavailable. The list store keeps the promise by
+checking and appending while holding its `threading.Lock`. `python main.py --race` (list store, one
+process) now prints `Maya: Accepted R101`, `Omar: Unavailable`, "Only one guest has R7."

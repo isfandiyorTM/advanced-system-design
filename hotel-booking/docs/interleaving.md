@@ -48,3 +48,4 @@ row 5 (the save): Omar's check ran inside it.
 
 | Repair | Stopped it? | What it cost |
 |---|---|---|
+| In-process lock | (after Step 4) | Almost nothing: one lock held for a check and an append. |
