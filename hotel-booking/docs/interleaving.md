@@ -48,4 +48,34 @@ row 5 (the save): Omar's check ran inside it.
 
 | Repair | Stopped it? | What it cost |
 |---|---|---|
-| In-process lock | (after Step 4) | Almost nothing: one lock held for a check and an append. |
+| In-process lock | With one instance, yes. With two, **no**. | Almost nothing: one lock held for a check and an append. But it lives in one process: a second copy of the app has its own lock, and the real app (PostgreSQL store) never passes through it at all. |
+
+**Where must a rule live if several processes must obey it?** In the one thing they all share and
+every write passes through: the database.
+
+## Step 4: two instances, one database
+
+App on 5080 and a second copy on 5081 (`HOTEL_PORT=5081`), both with `HOTEL_SLOW_STEP=1`,
+`python tools/race_http.py http://localhost:5081`:
+
+```text
+Two bookings for R7, 2026-11-12 to 2026-11-14, sent at the same moment.
+Maya -> http://localhost:5080   Omar -> http://localhost:5081
+
+Maya -> 201 Created   {"id":"R101","status":"Confirmed","notificationFailed":false}
+Omar -> 201 Created   {"id":"R102","status":"Confirmed","notificationFailed":false}
+
+Confirmed reservations for R7 on 12-14 Nov: 2
+DOUBLE BOOKED: the room has two confirmed reservations for the same nights.
+```
+
+```text
+  id  | room |  check_in  | check_out  |  status   
+------+------+------------+------------+-----------
+ R101 | R7   | 2026-11-12 | 2026-11-14 | Confirmed
+ R102 | R7   | 2026-11-12 | 2026-11-14 | Confirmed
+(2 rows)
+
+```
+
+Not one line of code changed — there are simply two processes now.
