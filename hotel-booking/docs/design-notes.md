@@ -416,3 +416,38 @@ hotel-read-from: replica
 committed; the replica had not applied that change yet (its replay was paused — normally it is
 milliseconds behind, see `replica-lag.md`), and the page read the replica. The test
 `test_a_guest_sees_her_own_booking_while_the_replica_is_behind` fails the same way (404) — Step 4 fixes it.
+
+## Her own reads go to the primary (Step 4)
+
+After a 201 (booking) or 204 (cancel) the answer sets the cookie `hotel-wrote-at` (the time of the
+write, 5 s, `HttpOnly`, `SameSite=lax`). While a request carries a cookie younger than the window
+(`HOTEL_READ_YOUR_WRITES_SECONDS`, 5 s — far longer than the lag measured in `replica-lag.md`), its
+reads (booking page and search) go to the primary; everybody else reads the replica. The note lives
+on the guest's side, so it works whichever app instance answers. A cookie the server cannot read
+is ignored — the worst a forged one can do is send its own reads to the primary.
+
+Real run, replica replay paused, curl keeping the cookie like a browser:
+
+```text
+(replica replay paused)
+> Maya books R8, curl keeps the cookie
+HTTP/1.1 201 Created
+set-cookie: hotel-wrote-at=1796876419421; HttpOnly; Max-Age=5; Path=/; SameSite=lax
+{"id":"R101","status":"Confirmed","notificationFailed":false}
+> Maya's refresh, sending the cookie back
+HTTP/1.1 200 OK
+hotel-read-from: primary
+{"id":"R101","room":"R8","checkIn":"2026-11-12","checkOut":"2026-11-14","status":"Confirmed"}
+> anybody else (no cookie)
+HTTP/1.1 404 Not Found
+hotel-read-from: replica
+{"title":"NotFound","status":404,"detail":"There is no reservation R101."}
+> Maya again, 6 s later (cookie expired)
+HTTP/1.1 404 Not Found
+hotel-read-from: replica
+{"title":"NotFound","status":404,"detail":"There is no reservation R101."}
+(replica resumed)
+```
+
+Two new tests (nobody else reads the primary; the window ends after 5 s, using a test clock).
+27 tests + 3 contracts green. Contract 1.4.0: `GET /reservations/{id}`, `Hotel-Read-From`, the cookie.

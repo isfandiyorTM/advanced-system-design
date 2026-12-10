@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 
 from hotel_booking.api import CountingReservationStore, Stats, create_app
 from hotel_booking.api_cache import AvailabilityCache
-from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadFrom
+from datetime import datetime, timedelta, timezone
+
+from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadFrom, ReadYourWrites
 from hotel_booking.api_retry import with_backoff
 from hotel_booking.notifications.internal import EmailNotificationSender
 from hotel_booking.reservations import BookingService, DateRange, Guest, InMemoryIdempotencyStore, OverlapRejected, Reservation
@@ -44,7 +46,7 @@ class InMemoryKeyValueStore:
         self._values[key] = str(int(self._values.get(key, "0")) + 1)
 
 
-def new_app(slow_step_seconds: float = 0, replica_is_behind: bool = False):
+def new_app(slow_step_seconds: float = 0, replica_is_behind: bool = False, clock=None):
     """The web app with the in-memory store and cache, and the store itself so a test can count.
 
     P12: replica_is_behind gives the app a replica that never receives a write - a replica whose
@@ -69,8 +71,19 @@ def new_app(slow_step_seconds: float = 0, replica_is_behind: bool = False):
         return ReadAnswer(work(BookingService([R7, R8], CountingReservationStore(source, stats),
                                               EmailNotificationSender())), wanted)
 
+    own_writes = ReadYourWrites(clock or (lambda: datetime.now(timezone.utc)), timedelta(seconds=5))
     return create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore()),
-                      reads=reads), store
+                      reads=reads, own_writes=own_writes), store
+
+
+class TestClock:
+    """A clock the test moves by hand, for the read-your-writes window."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 11, 12, 9, 0, tzinfo=timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.now
 
 
 def read(client: TestClient, path: str, after=None):
@@ -317,6 +330,27 @@ class ReadReplicaTests(unittest.TestCase):
 
         self.assertEqual(200, page.status_code, "in Step 3 this is 404: the replica does not have it yet")
         self.assertEqual("primary", answered_by(page))
+
+    def test_someone_who_has_not_written_reads_the_replica(self) -> None:
+        client = TestClient(new_app(replica_is_behind=True)[0])
+        client.post("/reservations", json=MAYA)
+
+        # No cookie: Omar, or Maya on her laptop. The replica answers, and it is truthfully behind.
+        page = read(client, "/reservations/R101")
+
+        self.assertEqual(404, page.status_code)
+        self.assertEqual("replica", answered_by(page))
+
+    def test_her_reads_go_back_to_the_replica_when_the_window_ends(self) -> None:
+        clock = TestClock()
+        client = TestClient(new_app(replica_is_behind=True, clock=clock)[0])
+        booked = client.post("/reservations", json=MAYA)
+
+        clock.now += timedelta(seconds=4.9)
+        self.assertEqual("primary", answered_by(read(client, "/reservations/R101", after=booked)))
+
+        clock.now += timedelta(seconds=0.2)  # 5.1 s after the booking: the window has ended
+        self.assertEqual("replica", answered_by(read(client, "/reservations/R101", after=booked)))
 
 
 if __name__ == "__main__":

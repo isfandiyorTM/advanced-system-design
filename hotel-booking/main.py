@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import uvicorn
 from redis import Redis
@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from hotel_booking.api import CountingReservationStore, Stats, create_app
 from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
-from hotel_booking.api_reads import ReadAnswer, ReadFrom
+from hotel_booking.api_reads import ReadAnswer, ReadFrom, ReadYourWrites
 
 from hotel_booking.notifications.internal import EmailNotificationSender, QueuedNotificationSender
 from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest
@@ -98,6 +98,10 @@ def run_api() -> None:
     # P12: the same tables on the replica, through a second engine: one engine is one database.
     replica = create_engine(f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_REPLICA_PORT', '5433')}/hotel")
     rooms = PostgresRoomCatalog(engine).all()
+    # P12: how long a guest's own reads stay on the primary after she writes. It must be far longer
+    # than the lag measured in docs/replica-lag.md; HOTEL_READ_YOUR_WRITES_SECONDS changes it.
+    own_writes = ReadYourWrites(lambda: datetime.now(timezone.utc),
+                                timedelta(seconds=int(os.getenv("HOTEL_READ_YOUR_WRITES_SECONDS", "5"))))
     # P10: HOTEL_EMAIL_SECONDS makes the sender as slow as a real mail server.
     # The queue is what keeps that slowness out of the request.
     email = EmailNotificationSender(send_seconds=float(os.getenv("HOTEL_EMAIL_SECONDS", "0")))
@@ -152,7 +156,7 @@ def run_api() -> None:
         print(f"Notification worker stopped. {notifications.counts()}", flush=True)
 
     # P09 Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
-    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications, reads),
+    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications, reads, own_writes),
                 host="localhost", port=int(os.getenv("HOTEL_PORT", "5080")))
 
 
