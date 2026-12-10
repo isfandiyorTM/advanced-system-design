@@ -99,7 +99,7 @@ def run_api() -> None:
     email = EmailNotificationSender(send_seconds=float(os.getenv("HOTEL_EMAIL_SECONDS", "0")))
     notifications = QueuedNotificationSender(
         email,
-        capacity=int(os.getenv("HOTEL_QUEUE_CAPACITY", "0")),   # 0 = unbounded (Step 3)
+        capacity=int(os.getenv("HOTEL_QUEUE_CAPACITY", "10")),
         workers=int(os.getenv("HOTEL_WORKERS", "1")),
     )
     stats = Stats()

@@ -42,11 +42,14 @@ class QueuedNotificationSender:
     booking hands over a Confirmation and carries on. What changes is when the email is sent, and
     what happens when there are more of them than the worker can keep up with.
 
-    capacity = 0 means unbounded: nothing is ever refused, and whatever the worker cannot keep up
-    with simply waits in memory (Step 3 shows where that ends).
+    The queue is bounded. When it is full a confirmation is refused and counted rather than waited
+    for, because making the booking wait is the thing this class exists to stop. A refused
+    confirmation is not a failed booking - the room is already the guest's - but it is not free
+    either, and the rejected counter is what makes the cost visible instead of invisible.
+    (capacity = 0 would mean unbounded; Step 3 showed where that ends.)
     """
 
-    def __init__(self, sender: NotificationSender, capacity: int = 0, workers: int = 1) -> None:
+    def __init__(self, sender: NotificationSender, capacity: int = 10, workers: int = 1) -> None:
         self._sender = sender
         self._queue: queue.Queue[Confirmation] = queue.Queue(maxsize=capacity)
         self._lock = threading.Lock()
