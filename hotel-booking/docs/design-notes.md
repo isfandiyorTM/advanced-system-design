@@ -333,3 +333,29 @@ Same → a genuine retry, answered with the first booking. Different → `422 Id
 On PostgreSQL: k-7f3a for Maya/R7 → 201 R101; the same key for R8 → 422. New test, and
 `docs/openapi.yaml` 1.3.0 documents the optional `Idempotency-Key` header and the 422.
 21 tests + 3 contracts green.
+
+## Retry without a storm (Step 6)
+
+`hotel_booking/api_retry.py`: `with_backoff(operation, deadline_ms)` retries with
+- **backoff** — the ceiling starts at 100 ms and doubles to a cap of 3200 ms;
+- **full jitter** — each wait is random between 0 and the ceiling, so clients that failed together
+  do not all come back together and re-create the overload;
+- **a deadline** — measured on a clock started before the first attempt (attempts count, not just
+  waits); it stops when the next wait would end past the deadline and re-raises the last failure.
+
+Test: an always-failing operation with a 1000 ms deadline makes 4 attempts (waits 100+200+400) and
+stops; when each attempt itself takes 300 ms, it makes 3. Retrying a booking is safe only because the
+client sends the **same Idempotency-Key** on every attempt.
+
+**Two retries at the same moment** (PostgreSQL, `HOTEL_SLOW_STEP=1`, the second sent 0.3 s after
+the first with the same key):
+
+```text
+{"id":"R101","status":"Confirmed","notificationFailed":false}  [201] first,  took 1.037608s
+{"id":"R101","status":"Confirmed","notificationFailed":false}  [201] second, took 0.678383s
+```
+
+The second request waited on the first one's key row (primary-key lock) until it committed, then
+answered with the same R101; one reservation. My in-memory test store did not wait — a simultaneous
+second claim would have answered with an empty id — so it now waits on a `threading.Condition`
+while the first booking is in progress, and a fourth test covers it. 23 tests + 3 contracts green.

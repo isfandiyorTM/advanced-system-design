@@ -49,22 +49,33 @@ class InMemoryIdempotencyStore:
     def __init__(self) -> None:
         # key -> (request hash, reservation id once the booking is made)
         self._keys: dict[str, tuple[str, str | None]] = {}
-        # Checking and adding under one lock is this store's version of the primary key:
-        # two simultaneous claims cannot both succeed.
-        self._lock = threading.Lock()
+        # Keys claimed by a booking that has not finished yet.
+        self._in_progress: set[str] = set()
+        # Checking and adding under one lock is this store's version of the primary key: two
+        # simultaneous claims cannot both succeed. And like PostgreSQL, where a second INSERT of the
+        # same key waits for the first transaction to end, a second claim WAITS while the first
+        # booking is still in progress - otherwise it would answer before there is a reservation id.
+        self._changed = threading.Condition()
 
     def claim(self, key: str, request_hash: str) -> KeyClaim:
-        with self._lock:
+        with self._changed:
+            while key in self._in_progress:
+                self._changed.wait()
             if key in self._keys:
                 stored_hash, stored_reservation_id = self._keys[key]
                 return KeyClaim(False, stored_hash, stored_reservation_id)
             self._keys[key] = (request_hash, None)
+            self._in_progress.add(key)
             return KeyClaim(True)
 
     def complete(self, key: str, reservation_id: str) -> None:
-        with self._lock:
+        with self._changed:
             self._keys[key] = (self._keys[key][0], reservation_id)
+            self._in_progress.discard(key)
+            self._changed.notify_all()
 
     def release(self, key: str) -> None:
-        with self._lock:
+        with self._changed:
             self._keys.pop(key, None)
+            self._in_progress.discard(key)
+            self._changed.notify_all()
