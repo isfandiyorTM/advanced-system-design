@@ -58,3 +58,40 @@ nothing would have refused thirty thousand: with a burst of 30,000 the queue wou
 emails, the last guest would get theirs about 8 hours later, memory would keep growing, and if the
 process died every one of them would be lost. A queue that answers every request instantly looks
 like success; the `notificationsQueued` counter is the only thing that says it is not.
+
+## With a bound, and counted rejections (backpressure)
+
+Default capacity 10, `HOTEL_EMAIL_SECONDS=1`, `python tools/burst.py`:
+
+```text
+Sending 30 bookings, one after another...
+
+Accepted: 30
+Rejected: 0
+Slowest booking: 36 ms
+Total: 0.3 s
+
+GET /stats
+{"searches":0,"databaseQueries":90,"cacheHits":0,"cacheMisses":0,"notificationsAccepted":11,"notificationsRejected":19,"notificationsCompleted":0,"notificationsQueued":10}
+```
+
+12 seconds later, `GET /stats`:
+
+```text
+{"searches":0,"databaseQueries":90,"cacheHits":0,"cacheMisses":0,"notificationsAccepted":11,"notificationsRejected":19,"notificationsCompleted":11,"notificationsQueued":0}
+```
+
+- Every booking was accepted: all 30 guests have their rooms.
+- accepted 11 + rejected 19 = 30; queued never above 10. 19 confirmation emails were **refused on
+  purpose** because the queue was full — and counted, not lost silently.
+- 12 s later: completed 11 = accepted 11, queued 0. Nothing the queue accepted went missing.
+- The booking and the email now succeed and fail separately. That is backpressure: the slow
+  consumer (the mail server) pushes back on the fast producer (bookings) instead of work piling up.
+
+**What does `rejected > 0` in normal running tell you?** That the queue is too small or the sender
+too slow for the real load: either raise the capacity / add workers, or fix the sender. Climbing
+`queued` with nothing unusual happening means the same.
+
+Tests (`NotificationQueueTests`): a booking does not wait for a slow confirmation; a burst bigger
+than the bound is refused and counted (asserting the invariants, not an exact split); a drained
+shutdown finishes everything it accepted. 19 tests + 3 contracts green.

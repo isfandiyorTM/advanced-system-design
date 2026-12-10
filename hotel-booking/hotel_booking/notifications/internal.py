@@ -56,6 +56,7 @@ class QueuedNotificationSender:
         self._accepted = 0
         self._rejected = 0
         self._completed = 0
+        self._stopping = threading.Event()
         self._workers = [
             threading.Thread(target=self._drain, name=f"notifications-{number}", daemon=True)
             for number in range(workers)
@@ -78,9 +79,21 @@ class QueuedNotificationSender:
         with self._lock:
             return NotificationCounts(self._accepted, self._rejected, self._completed, self._queue.qsize())
 
+    def close(self, drain: bool = True) -> None:
+        """Stop the workers. With drain=True the queue is emptied first, so a clean shutdown owes
+        nobody an email; without it, whatever is still queued dies with the process."""
+        if drain:
+            self._queue.join()
+        self._stopping.set()
+        for worker in self._workers:
+            worker.join(timeout=5)
+
     def _drain(self) -> None:
-        while True:
-            confirmation = self._queue.get()
+        while not self._stopping.is_set():
+            try:
+                confirmation = self._queue.get(timeout=0.05)
+            except queue.Empty:
+                continue
             try:
                 self._sender.send_confirmation(confirmation)
                 with self._lock:
