@@ -97,7 +97,11 @@ def run_api() -> None:
     # P10: HOTEL_EMAIL_SECONDS makes the sender as slow as a real mail server.
     # The queue is what keeps that slowness out of the request.
     email = EmailNotificationSender(send_seconds=float(os.getenv("HOTEL_EMAIL_SECONDS", "0")))
-    notifications = QueuedNotificationSender(email, workers=int(os.getenv("HOTEL_WORKERS", "1")))
+    notifications = QueuedNotificationSender(
+        email,
+        capacity=int(os.getenv("HOTEL_QUEUE_CAPACITY", "0")),   # 0 = unbounded (Step 3)
+        workers=int(os.getenv("HOTEL_WORKERS", "1")),
+    )
     stats = Stats()
     redis = Redis(host="localhost", port=int(os.getenv("HOTEL_REDIS_PORT", "6379")), decode_responses=True)
     redis.ping()  # stop here if Redis is not running
@@ -114,7 +118,7 @@ def run_api() -> None:
             store.save_changes()
 
     # Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
-    uvicorn.run(create_app(rooms, unit_of_work, stats, cache),
+    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts),
                 host="localhost", port=int(os.getenv("HOTEL_PORT", "5080")))
 
 

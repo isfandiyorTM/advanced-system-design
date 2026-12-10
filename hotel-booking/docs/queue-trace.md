@@ -35,3 +35,26 @@ booking 3: 201 in 0.007982 s
 ```
 
 From about 1 s to about 10 ms. The guest no longer waits for the email.
+
+## Why an unbounded queue is not the answer
+
+`HOTEL_EMAIL_SECONDS=1`, `HOTEL_QUEUE_CAPACITY=10000` (effectively unbounded), `python tools/burst.py`:
+
+```text
+Sending 30 bookings, one after another...
+
+Accepted: 30
+Rejected: 0
+Slowest booking: 34 ms
+Total: 0.2 s
+
+GET /stats
+{"searches":0,"databaseQueries":90,"cacheHits":0,"cacheMisses":0,"notificationsAccepted":30,"notificationsRejected":0,"notificationsCompleted":0,"notificationsQueued":29}
+```
+
+accepted 30, rejected 0, **queued 29**. Every guest was answered at once — and 29 emails are
+sitting in memory, waiting for a worker that sends one per second. Nothing refused them, and
+nothing would have refused thirty thousand: with a burst of 30,000 the queue would hold ~30,000
+emails, the last guest would get theirs about 8 hours later, memory would keep growing, and if the
+process died every one of them would be lost. A queue that answers every request instantly looks
+like success; the `notificationsQueued` counter is the only thing that says it is not.
