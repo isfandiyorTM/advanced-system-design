@@ -208,3 +208,9 @@ Docker Desktop is installed now (engine 29.10.1, WSL 2). `docker compose up -d` 
 it: the same 200, 201, 409, 400, 200, 204, 404, then 201 R102, and after a restart R7 is still
 booked; the table holds R101 Cancelled and R102 Confirmed — identical to the local run. From now
 on everything runs on Docker, as the course does.
+
+## After (P08)
+
+- 14 tests (8 booking + 6 API) and `Contracts: 3 kept, 0 broken.` → 17 green.
+- 1,000 searches: 2,000 → 2 database queries; a stale result seen and fixed by invalidation;
+  hot key and next bottleneck written down; ADR-002 records the cache policy.

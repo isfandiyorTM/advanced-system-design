@@ -14,13 +14,14 @@ python -m pip install -r requirements.txt
 ```
 
 ```powershell
-docker compose up -d             # PostgreSQL 18 with db/init.sql (rooms R7, R8)
+docker compose up -d             # PostgreSQL 18 (db/init.sql: rooms R7, R8) + Redis 8
 python main.py                   # the API on http://localhost:5080 (see docs/openapi.yaml)
 python main.py --demo            # the console demo (9 lines)
 python main.py --race            # two guests book the same room at the same moment
-python -m unittest -v            # 12 tests (8 booking + 4 API), no database needed
+python -m unittest -v            # 14 tests (8 booking + 6 API), no database or Redis needed
 lint-imports                     # the 3 module-border checks
 python tools/capacity.py         # the capacity estimate
+python tools/measure.py          # 1,000 searches: times + GET /stats difference (app running)
 ```
 
 Try the API with the request bodies in `docs/requests/` — see `docs/api-check.md`.
@@ -36,11 +37,12 @@ hotel-booking/
 │   ├── contexts.md         the four bounded contexts, rule owners, borders (P05)
 │   ├── adr-001-modular-monolith.md   why one app with four modules (P06)
 │   ├── capacity.md, openapi.yaml, api-check.md, requests/   (P07)
+│   ├── cache-experiment.md, adr-002-cache-availability.md   (P08)
 │   └── diagrams.drawio     8 pages: Use cases, Classes,
 │                           Sequence - book, Sequence - cancel, Activity - book,
 │                           Classes - after (P04), Context map (P05), Modules (P06)
 ├── db/init.sql             the two tables, R7 and R8 (P07)
-├── hotel_booking/          the app: four modules (since P06) + api.py (P07)
+├── hotel_booking/          the app: four modules (since P06) + api.py (P07), api_cache.py (P08)
 │   ├── rooms/              Room, RoomCatalog | internal: InMemoryRoomCatalog
 │   ├── reservations/       BookingService, the booking rule | internal: InMemoryReservationStore
 │   ├── payments/           PaymentService, PaymentStatus | internal: SimulatedPaymentService
@@ -50,7 +52,7 @@ hotel-booking/
 ├── docker-compose.yml      PostgreSQL 18 (P07)
 ├── requirements.txt        pinned packages
 ├── test_api.py             4 API tests (P07)
-├── tools/capacity.py       the capacity estimate (P07)
+├── tools/                  capacity.py (P07), measure.py (P08)
 └── test_booking_service.py 8 booking tests
 ```
 

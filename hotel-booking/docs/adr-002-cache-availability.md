@@ -29,5 +29,11 @@ Cache-aside in Redis for `GET /rooms/availability` only. The key is
   fallback to PostgreSQL yet.
 - Two misses at the same moment both ask PostgreSQL.
 
+Checked with `docker compose stop cache`: a search waited about 30 s and answered 500; Omar's
+booking of R8 for 20–22 Nov was **saved** in PostgreSQL (R103 Confirmed) but he got no answer
+within 30 s, and when he sent it again he got 409 — the room was already his. After
+`docker compose start cache` searches answered 200 again without restarting the app (the Redis
+client reconnects). An unanswered request that was really done is exactly the problem of P11.
+
 ## Revisit when
 Bookings limit the app (P09), or the hit rate under load (P23) is much lower than expected.
