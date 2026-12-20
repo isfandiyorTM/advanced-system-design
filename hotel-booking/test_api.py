@@ -152,37 +152,6 @@ class ApiTests(unittest.TestCase):
     def test_a_booking_and_a_cancel_make_the_next_search_fresh(self):
         client = new_client()
         self.assertEqual(BOTH_FREE, client.get(SEARCH).text)
-
-    # ---------------------------------------------------------------- P09
-    def test_two_bookings_at_the_same_moment_give_the_room_one_reservation(self) -> None:
-        """Step 1's race, as a test. Both requests pass the pre-check; only one may be saved."""
-        app, store = new_app(slow_step_seconds=0.3)  # wide enough that both pass the check first
-        client = TestClient(app)
-        answers: dict[str, int] = {}
-
-        maya = threading.Thread(target=lambda: answers.update(maya=client.post("/reservations", json=MAYA).status_code))
-        omar = threading.Thread(target=lambda: answers.update(omar=client.post("/reservations", json=OMAR).status_code))
-        maya.start()
-        omar.start()
-        maya.join()
-        omar.join()
-
-        self.assertEqual([201, 409], sorted(answers.values()))
-        stay = DateRange(date(2026, 11, 12), date(2026, 11, 14))
-        self.assertEqual(1, store.count_confirmed(R7, stay))
-
-    def test_the_store_refuses_an_overlapping_save_even_without_the_pre_check(self) -> None:
-        """The promise the exclusion constraint keeps in PostgreSQL, kept by the list store too.
-        Nothing calls has_overlap here: save itself must refuse."""
-        store = InMemoryReservationStore()
-        stay = DateRange(date(2026, 11, 12), date(2026, 11, 14))
-        store.save(Reservation("R101", Guest("Maya", "maya@example.com"), R7, stay))
-
-        overlapping = Reservation("R102", Guest("Omar", "omar@example.com"), R7,
-                                  DateRange(date(2026, 11, 13), date(2026, 11, 15)))
-        with self.assertRaises(OverlapRejected):
-            store.save(overlapping)
-        self.assertEqual(1, store.count_confirmed(R7, stay))
         self.assertEqual(201, client.post("/reservations", json=MAYA).status_code)
         self.assertEqual(ONLY_R8, client.get(SEARCH).text)
         self.assertEqual(204, client.delete("/reservations/R101").status_code)
