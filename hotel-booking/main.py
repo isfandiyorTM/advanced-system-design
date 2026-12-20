@@ -14,16 +14,16 @@ import os
 import sys
 import threading
 import time
-from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 import uvicorn
+from fastapi.responses import Response
 from redis import Redis
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from hotel_booking.api import CountingReservationStore, Stats, create_app
+from hotel_booking.api import CountingReservationStore, Stats, Work, create_app
 from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
 from hotel_booking.api_reads import ReadAnswer, ReadFrom, ReadYourWrites
 
@@ -117,17 +117,18 @@ def run_api() -> None:
     # Step 1 widens the gap between the check and the save, so the race happens every run.
     slow_step = float(os.getenv("HOTEL_SLOW_STEP", "0"))
 
-    @contextmanager
-    def unit_of_work():
+    def unit_of_work(work: Work) -> Response:
         # One request = one transaction, shared by the reservations and the idempotency keys (P11):
         # a fresh store over its own session, counted for GET /stats; save what changed and commit
-        # at the end. If the request fails midway, closing the session rolls back both.
+        # at the end. If the request fails midway or is refused, closing the session rolls back both.
         with Session(engine) as session:
             store = PostgresReservationStore(session, rooms)
             keys = PostgresIdempotencyStore(session)
-            yield BookingService(rooms, CountingReservationStore(store, stats), notifications,
-                                 slow_step_seconds=slow_step), keys
-            store.save_changes()
+            answer = work(BookingService(rooms, CountingReservationStore(store, stats), notifications,
+                                         slow_step_seconds=slow_step), keys)
+            if 200 <= answer.status_code < 300:
+                store.save_changes()
+            return answer
 
     # P12: one read, on the database the API asked for. Nothing is committed: a read changes nothing.
     # If the replica fails to answer - stopped, restarting, refusing connections - the read is asked
@@ -156,7 +157,7 @@ def run_api() -> None:
         print(f"Notification worker stopped. {notifications.counts()}", flush=True)
 
     # P09 Step 4 starts a second instance with HOTEL_PORT=5081, against the same database.
-    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, notifications.counts, drain_notifications, reads, own_writes),
+    uvicorn.run(create_app(rooms, unit_of_work, stats, cache, reads, own_writes, notifications.counts, drain_notifications),
                 host="localhost", port=int(os.getenv("HOTEL_PORT", "5080")))
 
 

@@ -4,7 +4,6 @@ Run them with the other tests from the hotel-booking folder:  python -m unittest
 """
 import threading
 import unittest
-from contextlib import contextmanager
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -61,9 +60,8 @@ def new_app(slow_step_seconds: float = 0, replica_is_behind: bool = False, clock
 
     keys = InMemoryIdempotencyStore()  # one store for the whole test, as one table serves a whole run
 
-    @contextmanager
-    def unit_of_work():
-        yield service, keys
+    def unit_of_work(work):
+        return work(service, keys)  # a list in memory has nothing to save at the end of a request
 
     def reads(wanted, work):
         # A list in memory always answers, so the database asked for is the one that answered.
@@ -100,16 +98,7 @@ def answered_by(response) -> str:
 
 def new_client() -> TestClient:
     """The web app with the in-memory store and cache; FastAPI's TestClient sends the requests without a network."""
-    stats = Stats()
-    service = BookingService([R7, R8], CountingReservationStore(InMemoryReservationStore(), stats), EmailNotificationSender())
-
-    keys = InMemoryIdempotencyStore()
-
-    @contextmanager
-    def unit_of_work():
-        yield service, keys  # a list in memory has nothing to save at the end of a request
-
-    return TestClient(create_app([R7, R8], unit_of_work, stats, AvailabilityCache(InMemoryKeyValueStore())))
+    return TestClient(new_app()[0])
 
 
 class ApiTests(unittest.TestCase):

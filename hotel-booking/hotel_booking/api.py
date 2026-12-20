@@ -8,8 +8,8 @@ from __future__ import annotations
 import hashlib
 import re
 import threading
-from contextlib import AbstractContextManager, asynccontextmanager
-from datetime import date, datetime, timedelta, timezone
+from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,16 +18,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from hotel_booking.api_cache import AvailabilityCache
-from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadFrom, ReadWork, ReadYourWrites
+from hotel_booking.api_reads import READ_FROM_HEADER, ReadAnswer, ReadWork, ReadYourWrites
 from hotel_booking.notifications import NotificationCounts
 from hotel_booking.reservations import (BookingResult, BookingService, DateRange, Guest, IdempotencyStore, Reservation,
                                         ReservationStore)
 from hotel_booking.rooms import Room
 
-# One request's work: "with unit_of_work() as (service, keys):" gives the endpoint a BookingService
-# and the idempotency-key store (P11), both on ONE database transaction; whatever changed is saved
-# when the with-block ends, and an exception inside it rolls everything back.
-UnitOfWork = Callable[[], AbstractContextManager[tuple[BookingService, IdempotencyStore]]]
+# One request's work: "unit_of_work(work)" calls work with a BookingService and the idempotency-key
+# store (P11) and gives back the answer. The wiring looks at that answer to decide what to do with the
+# database work behind it: keep it when the request succeeded, undo it when it was refused. A function
+# and not a with-block since P12b, because the commit itself may now change the answer.
+Work = Callable[[BookingService, IdempotencyStore], Response]
+UnitOfWork = Callable[[Work], Response]
 
 FIELDS = ("guestName", "guestEmail", "room", "checkIn", "checkOut")
 BODY_DETAIL = "The body must be JSON with guestName, guestEmail, room, checkIn and checkOut."
@@ -115,19 +117,9 @@ def to_http(result: BookingResult) -> JSONResponse:
 
 
 def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache: AvailabilityCache,
+               reads: ReadWork, own_writes: ReadYourWrites,
                queue_counts: Callable[[], NotificationCounts] | None = None,
-               on_shutdown: Callable[[], None] | None = None,
-               reads: ReadWork | None = None,
-               own_writes: ReadYourWrites | None = None) -> FastAPI:
-    # P12: how long a guest's own reads stay on the primary after she writes.
-    own_writes = own_writes or ReadYourWrites(lambda: datetime.now(timezone.utc), timedelta(seconds=5))
-
-    if reads is None:
-        # No replica wired (the tests before P12): every read is answered by the primary.
-        def reads(wanted: ReadFrom, work: Callable[[BookingService], Any]) -> ReadAnswer:
-            with unit_of_work() as (service, _):
-                return ReadAnswer(work(service), ReadFrom.PRIMARY)
-
+               on_shutdown: Callable[[], None] | None = None) -> FastAPI:
     def answered(answer: ReadAnswer) -> Response:
         """The read's answer, with a header saying which database gave it."""
         response = answer.result
@@ -211,30 +203,29 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
         guest, stay = Guest(body["guestName"], body["guestEmail"]), DateRange(check_in, check_out)
         request_hash = hash_request(*(body[field] for field in FIELDS))
 
-        with unit_of_work() as (service, keys):
+        def book(service: BookingService, keys: IdempotencyStore) -> Response:
             if idempotency_key is None:
                 # No Idempotency-Key header: exactly the P10 behaviour (backwards compatible).
-                result = service.reserve(guest, room, stay)
+                return to_http(service.reserve(guest, room, stay))
+            # 1. Claim the key, in the same transaction as the booking. The database decides who was first.
+            claim = keys.claim(idempotency_key, request_hash)
+            if not claim.claimed:
+                # Seen before. Is it the same request, or the same key on a different one?
+                if claim.stored_hash != request_hash:
+                    return problem(422, "IdempotencyKeyReused", "This key was used for a different request.")
+                # A genuine retry. Do not book again - answer with the first booking.
+                return JSONResponse({"id": claim.stored_reservation_id, "status": "Confirmed",
+                                     "notificationFailed": False}, 201)
+            # 2. A new key: do the booking exactly as before.
+            result = service.reserve(guest, room, stay)
+            if result.outcome == "Accepted" and result.reservation_id is not None:
+                keys.complete(idempotency_key, result.reservation_id)  # 3. the key answers for it
             else:
-                # 1. Claim the key, in the same transaction as the booking. The database decides who was first.
-                claim = keys.claim(idempotency_key, request_hash)
-                if not claim.claimed:
-                    # Seen before. Is it the same request, or the same key on a different one?
-                    if claim.stored_hash != request_hash:
-                        return problem(422, "IdempotencyKeyReused", "This key was used for a different request.")
-                    # A genuine retry. Do not book again - answer with the first booking.
-                    retried = JSONResponse({"id": claim.stored_reservation_id, "status": "Confirmed",
-                                            "notificationFailed": False}, 201)
-                    own_writes.remember(retried)  # P12: she wrote, so she reads the primary for a while
-                    return retried
-                # 2. A new key: do the booking exactly as before.
-                result = service.reserve(guest, room, stay)
-                if result.outcome == "Accepted" and result.reservation_id is not None:
-                    keys.complete(idempotency_key, result.reservation_id)  # 3. the key answers for it
-                else:
-                    keys.release(idempotency_key)  # refused: let a later attempt try again
-        answer = to_http(result)
-        if result.outcome == "Accepted":
+                keys.release(idempotency_key)  # refused: let a later attempt try again
+            return to_http(result)
+
+        answer = unit_of_work(book)
+        if answer.status_code == 201:
             cache.invalidate()  # after the unit of work: the booking is saved in PostgreSQL
             own_writes.remember(answer)  # P12: her next reads go to the primary for a while
         return answer
@@ -255,13 +246,15 @@ def create_app(rooms: list[Room], unit_of_work: UnitOfWork, stats: Stats, cache:
 
     @app.delete("/reservations/{reservation_id}")
     def cancel(reservation_id: str) -> Response:
-        with unit_of_work() as (service, _):
-            cancelled = service.cancel(reservation_id)
-        if not cancelled:
+        def change(service: BookingService, _keys: IdempotencyStore) -> Response:
+            if service.cancel(reservation_id):
+                return Response(status_code=204)
             return problem(404, "NotFound", f"There is no confirmed reservation {reservation_id}.")
-        cache.invalidate()  # after the unit of work: the cancel is saved in PostgreSQL
-        cancelled_answer = Response(status_code=204)
-        own_writes.remember(cancelled_answer)  # P12: she wrote, so she reads the primary for a while
-        return cancelled_answer
+
+        answer = unit_of_work(change)
+        if answer.status_code == 204:
+            cache.invalidate()  # after the unit of work: the cancel is saved in PostgreSQL
+            own_writes.remember(answer)  # P12: she wrote, so she reads the primary for a while
+        return answer
 
     return app
