@@ -23,10 +23,10 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from hotel_booking.api import CountingReservationStore, Stats, Work, create_app
+from hotel_booking.api import CountingReservationStore, Stats, Work, create_app, problem
 from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
+from hotel_booking.api_commit import Outcome, PostgresDecisionLog, PostgresParticipant, TwoPhaseCommit
 from hotel_booking.api_reads import ReadAnswer, ReadFrom, ReadYourWrites
-
 from hotel_booking.notifications.internal import EmailNotificationSender, QueuedNotificationSender
 from hotel_booking.payments.internal import STARTING_BALANCES, InMemoryPaymentService, PostgresPaymentService
 from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest
@@ -104,6 +104,12 @@ def run_api() -> None:
     # a pooled connection before using it, so a restarted database is simply connected to afresh.
     payments_url = f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_PAYMENTS_PORT', '5434')}/payments"
     payments = create_engine(payments_url, pool_pre_ping=True, connect_args={"connect_timeout": 2})
+    # P12b: the coordinator's own small pools, one per database. COMMIT PREPARED and the decision
+    # never wait for a connection a request is holding, and nothing connects until it is needed.
+    hotel_commits = create_engine(engine.url, pool_size=2, max_overflow=0, pool_pre_ping=True)
+    payments_commits = create_engine(payments_url, pool_size=2, max_overflow=0, pool_pre_ping=True,
+                                     connect_args={"connect_timeout": 2})
+    coordinator = TwoPhaseCommit(PostgresDecisionLog(hotel_commits))
     rooms = PostgresRoomCatalog(engine).all()
     # P12: how long a guest's own reads stay on the primary after she writes. It must be far longer
     # than the lag measured in docs/replica-lag.md; HOTEL_READ_YOUR_WRITES_SECONDS changes it.
@@ -126,20 +132,31 @@ def run_api() -> None:
 
     def unit_of_work(work: Work) -> Response:
         # One request = one transaction, shared by the reservations and the idempotency keys (P11):
-        # a fresh store over its own session, counted for GET /stats; save what changed and commit
-        # at the end. If the request fails midway or is refused, closing the session rolls back both.
-        # P12b: a second transaction, in the payments database, opened only when a deposit is taken.
+        # a fresh store over its own session, counted for GET /stats; save what changed at the end.
+        # If the request fails midway or is refused, closing the sessions rolls everything back.
+        # P12b: a second transaction, in the payments database, opened only when a deposit is taken -
+        # so a cancel never needs the payments database.
         with Session(engine) as session, Session(payments) as payments_session:
             store = PostgresReservationStore(session, rooms)
             keys = PostgresIdempotencyStore(session)
             deposits = PostgresPaymentService(payments_session)
             answer = work(BookingService(rooms, CountingReservationStore(store, stats), deposits, notifications,
                                          slow_step_seconds=slow_step), keys)
-            if 200 <= answer.status_code < 300:
-                # One after the other, as in part A of docs/two-databases.md: a crash between these
-                # two lines leaves a booking nobody paid for. The coordinator comes next.
-                store.save_changes()
-                payments_session.commit()
+            if not 200 <= answer.status_code < 300:
+                return answer
+            store.save_changes()
+            if deposits.taken_for is None:
+                # A cancel, or a retry answered from its key: only the hotel database changed.
+                session.commit()
+                return answer
+            # P12b: two databases changed. They commit together, or neither does.
+            outcome = coordinator.commit(deposits.taken_for, [
+                PostgresParticipant("booking", session, hotel_commits),
+                PostgresParticipant("payment", payments_session, payments_commits),
+            ])
+            if outcome == Outcome.ABORTED:
+                return problem(503, "NotBooked",
+                               "The two databases could not both promise to commit, so nothing was booked.")
             return answer
 
     # P12: one read, on the database the API asked for. Nothing is committed: a read changes nothing.
