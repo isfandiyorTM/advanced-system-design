@@ -467,3 +467,20 @@ A second PostgreSQL on port 5434. It is not a copy like the replica: it has its 
 default 0 refuses `PREPARE TRANSACTION`; the replica needs it too or it stops replaying.
 The `decisions` table is the coordinator's notebook. The rule for reading it: **commit** means finish
 both, **no row** means nobody was told to commit, so undoing both is safe.
+
+## Every answer of a booking, and what it leaves (Step 3)
+
+Checked with curl on the real databases: Nora R8 201 (R101), Ali R7 402 (he has 100, two nights cost
+240), payments stopped 503 in 0.3 s, payments started again 201 (R104).
+
+| Answer | Hotel database | Payments database |
+|---|---|---|
+| 201 | the reservation, and `decisions`: commit | the payment row, the money taken |
+| 402 DepositDeclined | nothing | nothing |
+| 409 Unavailable | nothing | nothing: the deposit is rolled back with the booking |
+| 503 NotBooked, payments did not answer | nothing | nothing |
+| 503 NotBooked, a database could not promise | `decisions`: abort, the promise undone | nothing |
+
+R102 and R103 were never used: a sequence does not give a number back when the booking is refused.
+The coordinator has two small connection pools of its own, because `COMMIT PREPARED` cannot run inside a
+transaction and must not wait for a connection that a request is holding.
