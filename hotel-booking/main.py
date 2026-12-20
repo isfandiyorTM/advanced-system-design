@@ -28,6 +28,7 @@ from hotel_booking.api_cache import AvailabilityCache, RedisKeyValueStore
 from hotel_booking.api_reads import ReadAnswer, ReadFrom, ReadYourWrites
 
 from hotel_booking.notifications.internal import EmailNotificationSender, QueuedNotificationSender
+from hotel_booking.payments.internal import STARTING_BALANCES, InMemoryPaymentService, PostgresPaymentService
 from hotel_booking.reservations import BookingResult, BookingService, DateRange, Guest
 from hotel_booking.reservations.internal import InMemoryReservationStore, PostgresIdempotencyStore, PostgresReservationStore
 from hotel_booking.rooms import Room
@@ -54,7 +55,7 @@ def names(rooms: list[Room]) -> str:
 def run_demo() -> None:
     store = InMemoryReservationStore()
     email = EmailNotificationSender()
-    service = BookingService(CATALOG.all(), store, email)
+    service = BookingService(CATALOG.all(), store, InMemoryPaymentService(STARTING_BALANCES), email)
 
     print(f"Free rooms 12-14 Nov: {names(service.find_free_rooms(nov(12, 14)))}")
     print(f"Maya books R7 12-14 Nov: {service.reserve(MAYA, R7, nov(12, 14))}")
@@ -70,7 +71,8 @@ def run_demo() -> None:
 def run_race() -> None:
     store = InMemoryReservationStore()
     # Each request now spends half a second between checking and saving.
-    service = BookingService(CATALOG.all(), store, EmailNotificationSender(), slow_step_seconds=0.5)
+    service = BookingService(CATALOG.all(), store, InMemoryPaymentService(STARTING_BALANCES),
+                             EmailNotificationSender(), slow_step_seconds=0.5)
     stay = nov(12, 14)
     results: dict[str, BookingResult] = {}
 
@@ -97,6 +99,11 @@ def run_api() -> None:
     engine = create_engine(f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_DB_PORT', '5432')}/hotel")
     # P12: the same tables on the replica, through a second engine: one engine is one database.
     replica = create_engine(f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_REPLICA_PORT', '5433')}/hotel")
+    # P12b: the payments database, a second PostgreSQL that commits on its own. A stopped one must
+    # answer at once, so a booking is refused in two seconds rather than hanging. pool_pre_ping checks
+    # a pooled connection before using it, so a restarted database is simply connected to afresh.
+    payments_url = f"postgresql+psycopg://hotel:hotel@localhost:{os.getenv('HOTEL_PAYMENTS_PORT', '5434')}/payments"
+    payments = create_engine(payments_url, pool_pre_ping=True, connect_args={"connect_timeout": 2})
     rooms = PostgresRoomCatalog(engine).all()
     # P12: how long a guest's own reads stay on the primary after she writes. It must be far longer
     # than the lag measured in docs/replica-lag.md; HOTEL_READ_YOUR_WRITES_SECONDS changes it.
@@ -121,13 +128,18 @@ def run_api() -> None:
         # One request = one transaction, shared by the reservations and the idempotency keys (P11):
         # a fresh store over its own session, counted for GET /stats; save what changed and commit
         # at the end. If the request fails midway or is refused, closing the session rolls back both.
-        with Session(engine) as session:
+        # P12b: a second transaction, in the payments database, opened only when a deposit is taken.
+        with Session(engine) as session, Session(payments) as payments_session:
             store = PostgresReservationStore(session, rooms)
             keys = PostgresIdempotencyStore(session)
-            answer = work(BookingService(rooms, CountingReservationStore(store, stats), notifications,
+            deposits = PostgresPaymentService(payments_session)
+            answer = work(BookingService(rooms, CountingReservationStore(store, stats), deposits, notifications,
                                          slow_step_seconds=slow_step), keys)
             if 200 <= answer.status_code < 300:
+                # One after the other, as in part A of docs/two-databases.md: a crash between these
+                # two lines leaves a booking nobody paid for. The coordinator comes next.
                 store.save_changes()
+                payments_session.commit()
             return answer
 
     # P12: one read, on the database the API asked for. Nothing is committed: a read changes nothing.
@@ -145,7 +157,8 @@ def run_api() -> None:
         # Closing the session ends the read's implicit transaction without saving anything.
         with Session(database) as session:
             store = PostgresReservationStore(session, rooms)
-            return work(BookingService(rooms, CountingReservationStore(store, stats), notifications))
+            return work(BookingService(rooms, CountingReservationStore(store, stats),
+                                       InMemoryPaymentService({}), notifications))  # a read takes no deposit
 
     def drain_notifications() -> None:
         # P10 Step 6: drain the queue before the worker stops, so a polite shutdown (Ctrl+C) owes
