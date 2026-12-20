@@ -109,7 +109,16 @@ def run_api() -> None:
     hotel_commits = create_engine(engine.url, pool_size=2, max_overflow=0, pool_pre_ping=True)
     payments_commits = create_engine(payments_url, pool_size=2, max_overflow=0, pool_pre_ping=True,
                                      connect_args={"connect_timeout": 2})
-    coordinator = TwoPhaseCommit(PostgresDecisionLog(hotel_commits))
+
+    def between_phases(transaction: str) -> None:
+        # P12b Step 5: the coordinator dies after the decision is written and before anybody is told.
+        # os._exit stops the process at once, the way a crash does: nothing unwinds, nothing is sent.
+        if os.getenv("HOTEL_CRASH_BETWEEN_PHASES") == "1":
+            print(f"HOTEL_CRASH_BETWEEN_PHASES: booking-{transaction} and payment-{transaction} are prepared "
+                  "and the decision is written; stopping before either database is told.", flush=True)
+            os._exit(1)
+
+    coordinator = TwoPhaseCommit(PostgresDecisionLog(hotel_commits), between_phases)
     rooms = PostgresRoomCatalog(engine).all()
     # P12: how long a guest's own reads stay on the primary after she writes. It must be far longer
     # than the lag measured in docs/replica-lag.md; HOTEL_READ_YOUR_WRITES_SECONDS changes it.
