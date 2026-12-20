@@ -457,3 +457,13 @@ Two new tests (nobody else reads the primary; the window ends after 5 s, using a
 27 tests + 3 contracts green. The replica streams asynchronously; the booking page and cache misses
 read it, a guest's own reads go to the primary for 5 s after she writes, and reads fall back to the
 primary if the replica is down. ADR-006.
+
+# P12b design notes
+
+## The payments database (Step 1)
+
+A second PostgreSQL on port 5434. It is not a copy like the replica: it has its own tables (`accounts`,
+`payments`) and commits on its own. `max_prepared_transactions` is 10 on all three servers, because the
+default 0 refuses `PREPARE TRANSACTION`; the replica needs it too or it stops replaying.
+The `decisions` table is the coordinator's notebook. The rule for reading it: **commit** means finish
+both, **no row** means nobody was told to commit, so undoing both is safe.
